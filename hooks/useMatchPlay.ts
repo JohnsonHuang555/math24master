@@ -3,6 +3,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { useServerErrorText } from '@/i18n/server-messages';
 import { trackGameComplete, trackGameStart } from '@/lib/analytics';
+import { ensureAchievementCollectionReady, recordAchievementEvent } from '@/lib/achievements/record';
 import {
   backCard,
   createInitialBoard,
@@ -32,10 +33,13 @@ const useMatchPlay = () => {
     createInitialBoard(),
   );
   const hasStartedRef = useRef(false);
+  const achievementRunRef = useRef(crypto.randomUUID());
+  const attemptRef = useRef(0);
 
   useEffect(() => {
     if (hasStartedRef.current) return;
     hasStartedRef.current = true;
+    void ensureAchievementCollectionReady();
     trackGameStart('match');
   }, []);
 
@@ -97,12 +101,31 @@ const useMatchPlay = () => {
       return;
     }
     if (!result.isCorrect) {
+      void recordAchievementEvent({
+        type: 'puzzle_failed',
+        eventId: `match:${achievementRunRef.current}:attempt:${++attemptRef.current}`,
+        mode: 'match',
+      });
       toast.error(errorText('ANSWER_NOT_24'));
       playSound('wrong');
       return;
     }
 
+    void recordAchievementEvent({
+      type: 'puzzle_solved',
+      eventId: `match:${achievementRunRef.current}:attempt:${++attemptRef.current}`,
+      mode: 'match',
+      operators: board.selectedCards
+        .filter(card => card.symbol && OPERATOR_SYMBOLS.includes(card.symbol))
+        .map(card => card.symbol as '+' | '-' | '*' | '/'),
+    });
+
     if (result.cleared) {
+      void recordAchievementEvent({
+        type: 'game_completed',
+        eventId: `match:${achievementRunRef.current}:cleared`,
+        mode: 'match',
+      });
       playSound('gameOverWin');
       trackGameComplete('match', { result: 'cleared' });
     } else if (result.board.status === 'stuck') {
@@ -116,6 +139,9 @@ const useMatchPlay = () => {
 
   /** 隨時可呼叫，不限次數；UI 層會先跳確認彈窗才呼叫這個 */
   const onRestart = () => {
+    achievementRunRef.current = crypto.randomUUID();
+    attemptRef.current = 0;
+    void ensureAchievementCollectionReady();
     setBoard(createInitialBoard());
     trackGameStart('match');
   };
