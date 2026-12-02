@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyAchievementEvent, createEmptyAchievementSave } from '../engine';
 import { migrateAchievementsV2 } from '../migration';
-import { ACHIEVEMENTS_V3_KEY, initializeAchievementStorage } from '../storage';
 import { writeAchievementEvent } from '../record';
+import { ACHIEVEMENTS_V3_KEY, initializeAchievementStorage } from '../storage';
 
 const oldSave = JSON.stringify({
   state: {
