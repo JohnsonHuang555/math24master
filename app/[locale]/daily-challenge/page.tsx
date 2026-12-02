@@ -22,6 +22,7 @@ import { GameDesktopBar } from '@/components/game/game-hud';
 import { LeaveGameDialog } from '@/components/game/leave-game-dialog';
 import { NumberCard } from '@/components/game/number-card';
 import { ShareCardDialog } from '@/components/share/share-card-dialog';
+import { SupportButton } from '@/components/support-button';
 import Symbols from '@/components/symbols';
 import { Button } from '@/components/ui/button';
 import { Kbd } from '@/components/ui/kbd';
@@ -86,6 +87,7 @@ export default function DailyChallengePage() {
   const tPuzzle = useTranslations('GameUI.puzzle');
   const tError = useTranslations('ServerError');
   const tHome = useTranslations('Home');
+  const tSupport = useTranslations('Support');
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const incrementDailyChallenge = useStatsStore(s => s.incrementDailyChallenge);
@@ -459,6 +461,16 @@ export default function DailyChallengePage() {
               shareText={sharePreviewText}
               shareUrl={shareCard.shareUrl}
             />
+
+            <section className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-sunken px-4 py-4 text-center">
+              <h2 className="text-base font-extrabold text-ink">
+                {tSupport('title')}
+              </h2>
+              <p className="text-sm leading-relaxed text-ink-2">
+                {tSupport('description')}
+              </p>
+              <SupportButton placement="daily_challenge_result" />
+            </section>
 
             <div className="lg:hidden">
               <NextPuzzleCountdown />
