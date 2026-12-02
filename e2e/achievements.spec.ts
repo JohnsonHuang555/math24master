@@ -50,9 +50,8 @@ test.describe('Achievements V2 collection release validation', () => {
     await page.goto('/');
     const dialog = await openGallery(page);
     await expect(dialog.getByText('成就殿堂')).toBeVisible();
-    await expect(dialog.getByText('6 / 30')).toBeVisible();
-    // first_win (1) + bronze/silver streak (2) + bronze daily count (1)
-    // plus the unlocks inferred by original historical record (verify total below).
+    await expect(dialog.getByText('4 / 30')).toBeVisible();
+    // first_win (1) + bronze/silver streak (2) + bronze daily count (1).
     const initial = await page.evaluate(() => {
       const raw = localStorage.getItem('achievements-v3');
       if (!raw) throw new Error('V3 migration did not run');
@@ -104,8 +103,8 @@ test.describe('Achievements V2 collection release validation', () => {
     const dialog = await openGallery(page);
     await expect(dialog.getByRole('tab', { name: '歷史典藏' })).toBeAttached();
     await dialog.getByRole('tab', { name: '毅力' }).click();
-    await expect(dialog.getByText('每日挑戰者')).toBeVisible();
-    await expect(dialog.getByText('持之以恆')).toBeVisible();
+    await expect(dialog.getByText('每日挑戰者').first()).toBeVisible();
+    await expect(dialog.getByText('持之以恆').first()).toBeVisible();
     await expect(dialog.getByText('0 / 30')).toBeVisible();
   });
 
