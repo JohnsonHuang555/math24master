@@ -209,6 +209,11 @@ export default function DailyChallengePage() {
 
   const applyPenalty = (reason: WrongReason) => {
     playSound('wrong');
+    void recordAchievementEvent({
+      type: 'puzzle_failed',
+      eventId: `daily:${today}:round:${currentRound}:wrong:${crypto.randomUUID()}`,
+      mode: 'daily',
+    });
     setWrongReason(reason);
   };
 
