@@ -1,10 +1,10 @@
 import {
   COLLECTION_ACHIEVEMENTS,
-  SERIES,
-  TIERS,
   type CollectionAchievementId,
+  SERIES,
   type SeriesAchievementId,
   type SingleAchievementId,
+  TIERS,
 } from './definitions';
 
 export type AchievementGameMode =
@@ -102,8 +102,10 @@ export function createEmptyAchievementSave(): AchievementSaveV3 {
 const isValidDailyDate = (date: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const parsed = new Date(`${date}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === date;
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date
+  );
 };
 
 function calculateBestStreak(dates: string[]): number {
@@ -113,9 +115,7 @@ function calculateBestStreak(dates: string[]): number {
   let previousDay: number | null = null;
   for (const date of sorted) {
     const day = Date.parse(`${date}T00:00:00Z`) / 86400000;
-    current = previousDay !== null && day === previousDay + 1
-      ? current + 1
-      : 1;
+    current = previousDay !== null && day === previousDay + 1 ? current + 1 : 1;
     best = Math.max(best, current);
     previousDay = day;
   }
@@ -190,10 +190,9 @@ export function applyAchievementEvent(
       completedModes: [...original.counters.completedModes],
     },
     completedDailyDates: [...original.completedDailyDates],
-    processedEventIds: [
-      ...original.processedEventIds,
-      eventId,
-    ].slice(-MAX_PROCESSED_EVENTS),
+    processedEventIds: [...original.processedEventIds, eventId].slice(
+      -MAX_PROCESSED_EVENTS,
+    ),
   };
   const newlyUnlocked: CollectionAchievementId[] = [];
 
