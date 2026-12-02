@@ -31,7 +31,10 @@ import { useGameResult } from '@/hooks/useGameResult';
 import { useShareCard } from '@/hooks/useShareCard';
 import { Link, useRouter } from '@/i18n/navigation';
 import { unlockAchievement } from '@/lib/achievement-manager';
-import { ensureAchievementCollectionReady, recordAchievementEvent } from '@/lib/achievements/record';
+import {
+  ensureAchievementCollectionReady,
+  recordAchievementEvent,
+} from '@/lib/achievements/record';
 import {
   dailySourceFrom,
   trackGameComplete,
@@ -258,7 +261,10 @@ export default function DailyChallengePage() {
       eventId: `daily:${today}:round:${currentRound}`,
       mode: 'daily',
       operators: formula
-        .filter(item => item.type === 'symbol' && ['+', '-', '*', '/'].includes(item.value))
+        .filter(
+          item =>
+            item.type === 'symbol' && ['+', '-', '*', '/'].includes(item.value),
+        )
         .map(item => item.value as '+' | '-' | '*' | '/'),
     });
 
