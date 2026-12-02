@@ -8,7 +8,7 @@ import {
 import { ACHIEVEMENTS_V3_KEY, initializeAchievementStorage } from './storage';
 
 export type AchievementWriteResult =
-  | { accepted: true; state: AchievementSaveV3 }
+  | { accepted: true; state: AchievementSaveV3; newlyUnlocked: string[] }
   | {
       accepted: false;
       reason: 'unavailable' | 'invalid_storage' | 'duplicate' | 'write_failed';
@@ -34,7 +34,7 @@ export function writeAchievementEvent(
     if (storage.getItem(ACHIEVEMENTS_V3_KEY) !== encoded) {
       return { accepted: false, reason: 'write_failed' };
     }
-    return { accepted: true, state: result.state };
+    return { accepted: true, state: result.state, newlyUnlocked: result.newlyUnlocked };
   } catch {
     return { accepted: false, reason: 'write_failed' };
   }
@@ -75,5 +75,10 @@ export async function recordAchievementEvent(
   const result = await withAchievementLock(() =>
     writeAchievementEvent(window.localStorage, event),
   );
+  if (result?.accepted) {
+    window.dispatchEvent(new CustomEvent('math24:achievements-updated', {
+      detail: { newlyUnlocked: result.newlyUnlocked },
+    }));
+  }
   return result?.accepted === true;
 }
