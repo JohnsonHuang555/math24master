@@ -33,24 +33,30 @@ export function AchievementToaster() {
 
   useEffect(() => {
     const onUnlock = (event: Event) => {
-      const ids = (event as CustomEvent<{ newlyUnlocked?: string[] }>).detail
-        ?.newlyUnlocked ?? [];
+      const ids =
+        (event as CustomEvent<{ newlyUnlocked?: string[] }>).detail
+          ?.newlyUnlocked ?? [];
       for (const id of ids) {
         const item = COLLECTION_ACHIEVEMENTS.find(a => a.id === id);
         if (!item) continue;
-        const name = item.seriesId && item.tier
-          ? `${tCollection(`series.${item.seriesId}.name`)} · ${tCollection(`tiers.${item.tier}`)}`
-          : tCollection(`badges.${item.id}.name`);
-        toast.success(t('unlockedToast', {
-          name,
-          description: item.seriesId
-            ? tCollection(`series.${item.seriesId}.description`)
-            : tCollection(`badges.${item.id}.description`),
-        }), { duration: 4000 });
+        const name =
+          item.seriesId && item.tier
+            ? `${tCollection(`series.${item.seriesId}.name`)} · ${tCollection(`tiers.${item.tier}`)}`
+            : tCollection(`badges.${item.id}.name`);
+        toast.success(
+          t('unlockedToast', {
+            name,
+            description: item.seriesId
+              ? tCollection(`series.${item.seriesId}.description`)
+              : tCollection(`badges.${item.id}.description`),
+          }),
+          { duration: 4000 },
+        );
       }
     };
     window.addEventListener('math24:achievements-updated', onUnlock);
-    return () => window.removeEventListener('math24:achievements-updated', onUnlock);
+    return () =>
+      window.removeEventListener('math24:achievements-updated', onUnlock);
   }, [t, tCollection]);
 
   return null;
