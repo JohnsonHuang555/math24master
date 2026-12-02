@@ -1,6 +1,6 @@
 import Image from 'next/image';
-import { SupportButton } from '@/components/support-button';
 import { useLocale, useTranslations } from 'next-intl';
+import { SupportButton } from '@/components/support-button';
 import { LOCALE_LABELS } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
 import { routing } from '@/i18n/routing';
