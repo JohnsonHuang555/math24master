@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
 type StatsModalProps = {
   isOpen: boolean;
   onClose: () => void;
+  onOpenAchievements: () => void;
 };
 
 function StatItem({ label, value }: { label: string; value: string | number }) {
@@ -33,7 +34,7 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function StatsModal({ isOpen, onClose }: StatsModalProps) {
+export function StatsModal({ isOpen, onClose, onOpenAchievements }: StatsModalProps) {
   const t = useTranslations('Stats');
   const tCommon = useTranslations('Common');
   const {
@@ -183,6 +184,9 @@ export function StatsModal({ isOpen, onClose }: StatsModalProps) {
           </div>
         </div>
 
+        <Button variant="outline" onClick={onOpenAchievements}>
+          {t('achievements')}
+        </Button>
         <Button variant="outline" onClick={onClose}>
           {tCommon('close')}
         </Button>
