@@ -3,8 +3,11 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { useTimer } from '@/hooks/useTimer';
 import { unlockAchievement } from '@/lib/achievement-manager';
+import {
+  ensureAchievementCollectionReady,
+  recordAchievementEvent,
+} from '@/lib/achievements/record';
 import { trackGameComplete, trackGameStart } from '@/lib/analytics';
-import { ensureAchievementCollectionReady, recordAchievementEvent } from '@/lib/achievements/record';
 import { generateOnePuzzle } from '@/lib/puzzle-generator';
 import { calcRoundScore } from '@/lib/scoring';
 import { calculateAnswer } from '@/lib/utils';
