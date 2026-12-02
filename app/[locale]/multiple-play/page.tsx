@@ -39,7 +39,8 @@ import { useAlertDialogStore } from '@/providers/alert-dialog-store-provider';
 import { useMultiplePlay } from '@/providers/multiple-play-provider';
 import { useGuestStore } from '@/stores/guest-store';
 
-const RELOAD_ROOMS_TIMER = 1000;
+// 前後端獨立部署：舊 server 不支援訂閱時仍能更新，也可補償漏掉的事件。
+const ROOM_LIST_FALLBACK_MS = 30_000;
 /** 按下快速開始後最多等伺服器回應多久，超過就讓按鈕恢復 */
 const QUICK_MATCH_RESPONSE_TIMEOUT_MS = 10_000;
 const roomId = uuidv4();
@@ -213,12 +214,22 @@ export default function MultiplePlayPage() {
       if (!socket.connected) return;
       searchRooms({ roomName: searchedRoomName, showEmpty: false });
     };
-    socket.on('connect', refresh);
-    refresh();
-    const interval = setInterval(refresh, RELOAD_ROOMS_TIMER);
+    const subscribe = () => {
+      if (!socket.connected) return;
+      socket.emit(SocketEvent.SubscribeLobby, {
+        roomName: searchedRoomName,
+        showEmpty: false,
+      });
+      // 舊版 server 忽略 SubscribeLobby，仍會回覆 SearchRooms。
+      refresh();
+    };
+    socket.on('connect', subscribe);
+    subscribe();
+    const interval = setInterval(refresh, ROOM_LIST_FALLBACK_MS);
     return () => {
       clearInterval(interval);
-      socket.off('connect', refresh);
+      socket.off('connect', subscribe);
+      if (socket.connected) socket.emit(SocketEvent.UnsubscribeLobby);
     };
   }, [searchRooms, searchedRoomName, socket]);
 
