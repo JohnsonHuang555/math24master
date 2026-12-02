@@ -7,6 +7,7 @@ import {
   COLLECTION_ACHIEVEMENTS,
   SINGLE_ACHIEVEMENTS,
 } from '@/lib/achievements/definitions';
+import { ACHIEVEMENTS_V3_KEY } from '@/lib/achievements/storage';
 import { useAchievementStore } from '@/stores/achievement-store';
 
 /** 成就首次解鎖時跳出通知。掛在 root layout，全站共用 */
@@ -19,6 +20,12 @@ export function AchievementToaster() {
       useAchievementStore.subscribe((state, prev) => {
         // 從 localStorage 還原存檔也會改到 unlockedIds，那不是新解鎖
         if (!useAchievementStore.persist.hasHydrated()) return;
+        // V3 emits its own localized toast: avoid duplicate legacy notices.
+        try {
+          if (localStorage.getItem(ACHIEVEMENTS_V3_KEY)) return;
+        } catch {
+          // Keep the legacy notification when browser storage is inaccessible.
+        }
         state.unlockedIds
           .filter(id => !prev.unlockedIds.includes(id))
           .forEach(id =>
