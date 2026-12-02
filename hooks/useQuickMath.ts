@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { trackGameComplete, trackGameStart } from '@/lib/analytics';
+import { ensureAchievementCollectionReady, recordAchievementEvent } from '@/lib/achievements/record';
 import {
   QuickMathMode,
   QuickMathQuestion,
@@ -40,6 +41,7 @@ export function useQuickMath() {
   // 計時基準：timestamp diff 而非 interval 累加，背景分頁節流也不會變慢
   const startTimeRef = useRef(0);
   const penaltyRef = useRef(0);
+  const achievementRunRef = useRef('');
   const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(
     null,
   );
@@ -84,6 +86,8 @@ export function useQuickMath() {
   }, []);
 
   const startGame = useCallback(() => {
+    achievementRunRef.current = crypto.randomUUID();
+    void ensureAchievementCollectionReady();
     setQuestions(generateQuestionSet(mode));
     setCurrentIndex(0);
     setInputValue('');
@@ -179,6 +183,11 @@ export function useQuickMath() {
     setGameState('completed');
     playSound('gameOverWin');
     trackGameComplete('quick_math', { variant: mode });
+    void recordAchievementEvent({
+      type: 'game_completed',
+      eventId: `quick-math:${achievementRunRef.current}:complete`,
+      mode: mode === 'advanced' ? 'quick_math_advanced' : 'quick_math',
+    });
   }, [gameState, inputValue, questions, currentIndex, elapsedSeconds, mode, t]);
 
   const restart = useCallback(() => {
