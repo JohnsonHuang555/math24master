@@ -34,7 +34,11 @@ export function writeAchievementEvent(
     if (storage.getItem(ACHIEVEMENTS_V3_KEY) !== encoded) {
       return { accepted: false, reason: 'write_failed' };
     }
-    return { accepted: true, state: result.state, newlyUnlocked: result.newlyUnlocked };
+    return {
+      accepted: true,
+      state: result.state,
+      newlyUnlocked: result.newlyUnlocked,
+    };
   } catch {
     return { accepted: false, reason: 'write_failed' };
   }
@@ -76,9 +80,11 @@ export async function recordAchievementEvent(
     writeAchievementEvent(window.localStorage, event),
   );
   if (result?.accepted) {
-    window.dispatchEvent(new CustomEvent('math24:achievements-updated', {
-      detail: { newlyUnlocked: result.newlyUnlocked },
-    }));
+    window.dispatchEvent(
+      new CustomEvent('math24:achievements-updated', {
+        detail: { newlyUnlocked: result.newlyUnlocked },
+      }),
+    );
   }
   return result?.accepted === true;
 }
