@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
+  Award,
   BarChart2,
   CalendarDays,
   LayoutGrid,
@@ -27,9 +28,10 @@ const EASE_OUT = [0.16, 1, 0.3, 1] as const;
 
 type HeroSectionProps = {
   onOpenStatsModal: () => void;
+  onOpenAchievementModal: () => void;
 };
 
-const HeroSection = ({ onOpenStatsModal }: HeroSectionProps) => {
+const HeroSection = ({ onOpenStatsModal, onOpenAchievementModal }: HeroSectionProps) => {
   const reduceMotion = useReducedMotion();
   const hardNavigate = useHardNavigate();
   const t = useTranslations('Home');
@@ -43,7 +45,12 @@ const HeroSection = ({ onOpenStatsModal }: HeroSectionProps) => {
       icon: BarChart2,
       onClick: onOpenStatsModal,
     },
-    // 成就功能尚未規劃完成，入口先隱藏（AchievementModal 與 Home.achievements 文案保留）
+    {
+      key: 'achievements',
+      label: t('achievements'),
+      icon: Award,
+      onClick: onOpenAchievementModal,
+    },
   ];
 
   // 手機只有圖示，桌機為「圖示＋文字」
