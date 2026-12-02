@@ -3,11 +3,13 @@
 import { useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
+import { COLLECTION_ACHIEVEMENTS } from '@/lib/achievements/definitions';
 import { useAchievementStore } from '@/stores/achievement-store';
 
 /** 成就首次解鎖時跳出通知。掛在 root layout，全站共用 */
 export function AchievementToaster() {
   const t = useTranslations('Achievements');
+  const tCollection = useTranslations('AchievementsV2');
 
   useEffect(
     () =>
@@ -28,6 +30,28 @@ export function AchievementToaster() {
       }),
     [t],
   );
+
+  useEffect(() => {
+    const onUnlock = (event: Event) => {
+      const ids = (event as CustomEvent<{ newlyUnlocked?: string[] }>).detail
+        ?.newlyUnlocked ?? [];
+      for (const id of ids) {
+        const item = COLLECTION_ACHIEVEMENTS.find(a => a.id === id);
+        if (!item) continue;
+        const name = item.seriesId && item.tier
+          ? `${tCollection(`series.${item.seriesId}.name`)} · ${tCollection(`tiers.${item.tier}`)}`
+          : tCollection(`badges.${item.id}.name`);
+        toast.success(t('unlockedToast', {
+          name,
+          description: item.seriesId
+            ? tCollection(`series.${item.seriesId}.description`)
+            : tCollection(`badges.${item.id}.description`),
+        }), { duration: 4000 });
+      }
+    };
+    window.addEventListener('math24:achievements-updated', onUnlock);
+    return () => window.removeEventListener('math24:achievements-updated', onUnlock);
+  }, [t, tCollection]);
 
   return null;
 }
