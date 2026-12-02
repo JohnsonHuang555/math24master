@@ -127,6 +127,29 @@ export function getCurrentRooms(payload?: {
   return tempRooms.filter(r => r.maxPlayers > 1 && !r.isQuickMatch);
 }
 
+/** Aggregate counts only; includes quick-match rooms excluded from the lobby. */
+export function getRoomMetrics() {
+  let waitingRooms = 0;
+  let playingRooms = 0;
+  let humanPlayers = 0;
+  let disconnectedHumans = 0;
+  for (const room of _rooms) {
+    if (room.status === GameStatus.Playing) playingRooms++;
+    else waitingRooms++;
+    for (const player of room.players) {
+      if (player.isBot) continue;
+      humanPlayers++;
+      if (player.isDisconnected) disconnectedHumans++;
+    }
+  }
+  return {
+    waitingRooms,
+    playingRooms,
+    humanPlayers,
+    disconnectedHumans,
+  };
+}
+
 const _getCurrentRoom = (roomId: string) => {
   const room = _rooms.find(room => room.roomId === roomId);
   return room;
