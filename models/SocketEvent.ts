@@ -7,6 +7,8 @@ export enum SocketEvent {
   StartGame = 'start-game',
   RoomUpdate = 'room-update',
   SearchRooms = 'search-rooms',
+  SubscribeLobby = 'subscribe-lobby',
+  UnsubscribeLobby = 'unsubscribe-lobby',
   SendMessage = 'send-message',
   RemovePlayer = 'remove-player',
   // only multiple mode
