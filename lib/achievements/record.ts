@@ -1,15 +1,18 @@
 'use client';
 
 import {
-  applyAchievementEvent,
   type AchievementEvent,
   type AchievementSaveV3,
+  applyAchievementEvent,
 } from './engine';
 import { ACHIEVEMENTS_V3_KEY, initializeAchievementStorage } from './storage';
 
 export type AchievementWriteResult =
   | { accepted: true; state: AchievementSaveV3 }
-  | { accepted: false; reason: 'unavailable' | 'invalid_storage' | 'duplicate' | 'write_failed' };
+  | {
+      accepted: false;
+      reason: 'unavailable' | 'invalid_storage' | 'duplicate' | 'write_failed';
+    };
 
 /**
  * The caller MUST serialize all writes to this key across tabs.
