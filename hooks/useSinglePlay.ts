@@ -4,6 +4,10 @@ import { toast } from 'sonner';
 import { useGameActions } from '@/hooks/useGameActions';
 import { useServerErrorText } from '@/i18n/server-messages';
 import { unlockAchievement } from '@/lib/achievement-manager';
+import {
+  ensureAchievementCollectionReady,
+  recordAchievementEvent,
+} from '@/lib/achievements/record';
 import { trackGameComplete, trackGameStart } from '@/lib/analytics';
 import {
   backCard,
@@ -39,6 +43,9 @@ const useSinglePlay = (difficulty: Difficulty | null) => {
     null,
   );
   const hasStartedRef = useRef(false);
+  const achievementRunRef = useRef('');
+  const achievementEventCounterRef = useRef(0);
+  const roundStartedAtRef = useRef(0);
 
   const {
     selectedCardSymbols,
@@ -68,6 +75,9 @@ const useSinglePlay = (difficulty: Difficulty | null) => {
     // 等待難度選定後才啟動
     if (!difficulty || hasStartedRef.current) return;
     hasStartedRef.current = true;
+    achievementRunRef.current = crypto.randomUUID();
+    roundStartedAtRef.current = Date.now();
+    void ensureAchievementCollectionReady();
 
     setRoomInfo(createInitialRoom(difficulty));
     trackGameStart('classic');
@@ -84,6 +94,12 @@ const useSinglePlay = (difficulty: Difficulty | null) => {
       playSound('gameOverEnd');
       trackGameComplete('classic');
       useStatsStore.getState().incrementClassicPlays();
+      void recordAchievementEvent({
+        type: 'game_completed',
+        eventId: `classic:${achievementRunRef.current}:completed`,
+        mode: 'classic',
+        skipped: useAchievementStore.getState().singleSkipCount !== 0,
+      });
       // 成就：精準（本局未跳過）
       const skipCount = useAchievementStore.getState().singleSkipCount;
       if (skipCount === 0) {
@@ -131,6 +147,12 @@ const useSinglePlay = (difficulty: Difficulty | null) => {
     if (isGameOver || !roomInfo) return;
 
     playSound('skip');
+    void recordAchievementEvent({
+      type: 'puzzle_failed',
+      eventId: `classic:${achievementRunRef.current}:skip:${++achievementEventCounterRef.current}`,
+      mode: 'classic',
+    });
+    roundStartedAtRef.current = Date.now();
     useAchievementStore.getState().incrementSkip();
     useStatsStore.getState().incrementClassicSkips();
 
@@ -154,6 +176,31 @@ const useSinglePlay = (difficulty: Difficulty | null) => {
     const result = playCard(roomInfo);
     if (result.success) {
       setRoomInfo(result.room);
+      const eventId = `classic:${achievementRunRef.current}:answer:${++achievementEventCounterRef.current}`;
+      if (result.isCorrect) {
+        const operators = roomInfo.selectedCards
+          .filter(
+            card =>
+              card.symbol &&
+              [Symbol.Plus, Symbol.Minus, Symbol.Times, Symbol.Divide].includes(
+                card.symbol,
+              ),
+          )
+          .map(card => card.symbol as '+' | '-' | '*' | '/');
+        void recordAchievementEvent({
+          type: 'puzzle_solved',
+          eventId,
+          mode: 'classic',
+          elapsedMs: Date.now() - roundStartedAtRef.current,
+          operators,
+        });
+      } else {
+        void recordAchievementEvent({
+          type: 'puzzle_failed',
+          eventId,
+          mode: 'classic',
+        });
+      }
       handlePlayCardResponse(result.isCorrect);
     } else {
       toast.error(errorText(result.error));
@@ -170,6 +217,7 @@ const useSinglePlay = (difficulty: Difficulty | null) => {
 
     const result = updateScore(roomInfo);
     if (result.success) {
+      roundStartedAtRef.current = Date.now();
       setRoomInfo(result.room);
       if (result.handResult) {
         setLastHandResult(result.handResult);

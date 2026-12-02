@@ -32,6 +32,10 @@ import { useShareCard } from '@/hooks/useShareCard';
 import { Link, useRouter } from '@/i18n/navigation';
 import { unlockAchievement } from '@/lib/achievement-manager';
 import {
+  ensureAchievementCollectionReady,
+  recordAchievementEvent,
+} from '@/lib/achievements/record';
+import {
   dailySourceFrom,
   trackGameComplete,
   trackGameStart,
@@ -144,6 +148,7 @@ export default function DailyChallengePage() {
   };
 
   const startGame = () => {
+    void ensureAchievementCollectionReady();
     setCurrentRound(0);
     updateFormula([]);
     setUsedCardIndices(new Set());
@@ -207,6 +212,11 @@ export default function DailyChallengePage() {
 
   const applyPenalty = (reason: WrongReason) => {
     playSound('wrong');
+    void recordAchievementEvent({
+      type: 'puzzle_failed',
+      eventId: `daily:${today}:round:${currentRound}:wrong:${crypto.randomUUID()}`,
+      mode: 'daily',
+    });
     setWrongReason(reason);
   };
 
@@ -245,6 +255,19 @@ export default function DailyChallengePage() {
       return;
     }
 
+    // V2：當日每題只計算一次，避免重複提交或重新開局刷成就。
+    void recordAchievementEvent({
+      type: 'puzzle_solved',
+      eventId: `daily:${today}:round:${currentRound}`,
+      mode: 'daily',
+      operators: formula
+        .filter(
+          item =>
+            item.type === 'symbol' && ['+', '-', '*', '/'].includes(item.value),
+        )
+        .map(item => item.value as '+' | '-' | '*' | '/'),
+    });
+
     // 本題答對
     const roundScore = calculateDailyScore(formula);
     scoreSumRef.current += roundScore;
@@ -261,6 +284,18 @@ export default function DailyChallengePage() {
       isSubmitting.current = false;
       return;
     }
+
+    // 完成紀錄與收藏進度分開儲存；同日期再次提交不會增加成就次數。
+    void recordAchievementEvent({
+      type: 'daily_completed',
+      eventId: `daily:${today}:complete`,
+      date: today,
+    });
+    void recordAchievementEvent({
+      type: 'game_completed',
+      eventId: `daily:${today}:game-complete`,
+      mode: 'daily',
+    });
 
     // 全部完成
     const { streak: s } = saveDailyRecord(today, scoreSumRef.current, formula);
