@@ -37,6 +37,7 @@ import {
   getCurrentRoomId,
   getCurrentRooms,
   getPlayerName,
+  getRoomMetrics,
   handleTurnTimeout,
   isRoomMember,
   joinRoom,
@@ -64,6 +65,7 @@ import {
   setSocketPlayer,
 } from './room-emitter';
 import { serializeLobbyRoom } from './room-view';
+import { createSocketMetrics } from './socket-metrics';
 
 /** 各種等待時間；正式環境用預設值，測試可以縮短 */
 export type GameServerOptions = {
@@ -129,6 +131,7 @@ export function attachGameServer(
   overrides: Partial<GameServerOptions> = {},
 ) {
   const options = { ...DEFAULT_GAME_SERVER_OPTIONS, ...overrides };
+  const metrics = createSocketMetrics();
 
   // 大廳訂閱只保存公開列表的搜尋條件，不加入遊戲房間頻道。
   type LobbyQuery = { roomName: string; showEmpty: boolean };
@@ -997,6 +1000,8 @@ export function attachGameServer(
   }
 
   io.on('connection', socket => {
+    metrics.connect(socket.id);
+    socket.onAny(() => metrics.event());
     const me = () => playerIdOf(socket);
     const fail = (error: ErrorCode) =>
       socket.emit(SocketEvent.ErrorMessage, error);
@@ -1400,6 +1405,7 @@ export function attachGameServer(
     });
 
     socket.on('disconnect', reason => {
+      metrics.disconnect(socket.id, lobbySubscribers.has(socket));
       lobbySubscribers.delete(socket);
       const playerId = playerOfSocket.get(socket.id);
       // 這個 socket 沒有代表任何玩家，或玩家已經用新的 socket 重連
@@ -1462,6 +1468,7 @@ export function attachGameServer(
         socket.join(room.roomId);
         socket.emit(SocketEvent.GetPlayerId, playerId);
         emitPlayerReconnectSuccess(socket, room);
+        metrics.reconnect();
         emitRoomUpdate(io, room);
         _syncQuickMatch(socket, room.roomId);
         // 回到遊戲中的傳統對戰：補送目前剩餘秒數
@@ -1480,6 +1487,27 @@ export function attachGameServer(
 
   return {
     options,
+    snapshotMetrics() {
+      let roomConnections = 0;
+      let playingConnections = 0;
+      let lobbyConnections = 0;
+      for (const socket of io.sockets.sockets.values()) {
+        const playerId = playerIdOf(socket);
+        const room = getCurrentRoom(getCurrentRoomId(playerId) ?? '');
+        if (room) {
+          roomConnections++;
+          if (room.status === GameStatus.Playing) playingConnections++;
+        } else if (lobbySubscribers.has(socket)) lobbyConnections++;
+      }
+      return {
+        ...metrics.snapshot(),
+        ...getRoomMetrics(),
+        roomConnections,
+        playingConnections,
+        lobbyConnections,
+        lobbySubscribers: lobbySubscribers.size,
+      };
+    },
     /** 測試用：這間房還有哪些計時器在跑（用來確認離開、結束、刪房後沒有殘留） */
     activeTimers(roomId: string): string[] {
       const named: [string, Map<string, unknown>][] = [
