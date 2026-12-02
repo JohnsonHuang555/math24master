@@ -3,9 +3,9 @@ import {
   isCollectionAchievementId,
 } from './definitions';
 import {
-  createEmptyAchievementSave,
   type AchievementGameMode,
   type AchievementSaveV3,
+  createEmptyAchievementSave,
 } from './engine';
 
 type JsonRecord = Record<string, unknown>;
@@ -26,8 +26,10 @@ const validTimestamp = (value: unknown): number | null =>
 const isDate = (date: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
   const parsed = new Date(`${date}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === date;
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === date
+  );
 };
 
 /** Zustand persist stores state in { state, version }, not directly at the top level. */
@@ -56,9 +58,7 @@ export function migrateAchievementsV2(
   const legacy = unwrapPersist(legacyPersisted);
   const stats = unwrapPersist(statsPersisted);
   const dates = isRecord(dailyRecords) ? dailyRecords : {};
-  const oldUnlockDates = isRecord(legacy.unlockDates)
-    ? legacy.unlockDates
-    : {};
+  const oldUnlockDates = isRecord(legacy.unlockDates) ? legacy.unlockDates : {};
   const validIds = new Set<string>(LEGACY_ACHIEVEMENT_IDS);
 
   if (Array.isArray(legacy.unlockedIds)) {
@@ -113,12 +113,20 @@ export function migrateAchievementsV2(
   state.counters.solvedPuzzles = 0;
 
   // Explicitly proven legacy tier. Never invent an unlock timestamp.
-  if (Object.prototype.hasOwnProperty.call(state.legacyUnlockedAt, 'daily_streak_7')) {
+  if (
+    Object.prototype.hasOwnProperty.call(
+      state.legacyUnlockedAt,
+      'daily_streak_7',
+    )
+  ) {
     state.unlockedAt.persistent_player_bronze =
       state.legacyUnlockedAt.daily_streak_7 ?? 0;
     state.unlockedAt.persistent_player_silver =
       state.legacyUnlockedAt.daily_streak_7 ?? 0;
-    state.counters.bestDailyStreak = Math.max(state.counters.bestDailyStreak, 7);
+    state.counters.bestDailyStreak = Math.max(
+      state.counters.bestDailyStreak,
+      7,
+    );
   }
 
   const tierSeries = [
