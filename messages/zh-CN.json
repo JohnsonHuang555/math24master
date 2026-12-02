@@ -1376,8 +1376,8 @@
     "previouslyUnlocked": "先前已解锁",
     "legacyDescription": "以下保留过去版本获得的典藏成就，不计入新版完成度。",
     "noLegacy": "目前没有历史典藏成就。",
-    "loading": "正在载入成就收藏...",
-    "unavailable": "无法读取本机成就资料。原有资料不会被清除，请确认浏览器储存权限后再试。",
+    "loading": "正在加载成就收藏...",
+    "unavailable": "无法读取本机成就数据。原有数据不会被清除，请确认浏览器保存权限后再试。",
     "categories": {
       "all": "全部",
       "beginner": "入门",
@@ -1442,7 +1442,7 @@
       },
       "all_ops": {
         "name": "运算大师",
-        "description": "一道题目使用三种不同运算子"
+        "description": "一道题目使用三种不同操作符"
       },
       "all_multiply": {
         "name": "乘法专家",
@@ -1461,8 +1461,8 @@
         "description": "连续成功解出五题"
       },
       "quick_math_advanced": {
-        "name": "心算进阶者",
-        "description": "第一次完成进阶心算快答"
+        "name": "心算高级者",
+        "description": "第一次完成高级心算快答"
       },
       "multi_mode_3": {
         "name": "多面玩家",
