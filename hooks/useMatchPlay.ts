@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { useServerErrorText } from '@/i18n/server-messages';
+import {
+  ensureAchievementCollectionReady,
+  recordAchievementEvent,
+} from '@/lib/achievements/record';
 import { trackGameComplete, trackGameStart } from '@/lib/analytics';
-import { ensureAchievementCollectionReady, recordAchievementEvent } from '@/lib/achievements/record';
 import {
   backCard,
   createInitialBoard,
