@@ -154,19 +154,16 @@ export function attachGameServer(
     }
   };
 
-  const emitRoomUpdate: typeof emitRoomUpdateToPlayers = (
-    server,
-    room,
-    extra,
+  const emitRoomUpdate = (
+    ...args: Parameters<typeof emitRoomUpdateToPlayers>
   ) => {
-    emitRoomUpdateToPlayers(server, room, extra);
+    emitRoomUpdateToPlayers(...args);
     notifyLobbyChanged();
   };
-  const emitJoinRoomSuccess: typeof emitJoinRoomSuccessToPlayers = (
-    server,
-    room,
+  const emitJoinRoomSuccess = (
+    ...args: Parameters<typeof emitJoinRoomSuccessToPlayers>
   ) => {
-    emitJoinRoomSuccessToPlayers(server, room);
+    emitJoinRoomSuccessToPlayers(...args);
     notifyLobbyChanged();
   };
 
@@ -1242,7 +1239,8 @@ export function attachGameServer(
         showEmpty: payload.showEmpty === true,
       };
       const rooms = getCurrentRooms(query);
-      lobbySubscribers.set(socket, { query, signature: lobbySignature(rooms) });
+      const signature = lobbySignature(rooms);
+      lobbySubscribers.set(socket, { query, signature });
       lastLobbySignature = lobbySignature(getCurrentRooms());
       emitRoomList(socket, rooms);
     });
