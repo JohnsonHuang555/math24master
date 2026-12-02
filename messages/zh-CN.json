@@ -1362,5 +1362,112 @@
     "button": "支持 Math24 Master",
     "title": "喜欢 Math24 Master 吗？",
     "description": "你的支持能帮助我们维持免费游戏服务，并持续开发更多有趣的功能。"
+  },
+  "AchievementsV2": {
+    "title": "成就殿堂",
+    "unlockedCount": "{unlocked} / {total}",
+    "progressLabel": "收藏完成度",
+    "nextGoal": "下一个目标",
+    "nextTier": "下一阶级",
+    "tieredTitle": "阶级徽章",
+    "individualTitle": "独立徽章",
+    "tierProgress": "阶级解锁进度",
+    "seriesComplete": "全部阶级已完成",
+    "previouslyUnlocked": "先前已解锁",
+    "legacyDescription": "以下保留过去版本获得的典藏成就，不计入新版完成度。",
+    "noLegacy": "目前没有历史典藏成就。",
+    "loading": "正在载入成就收藏...",
+    "unavailable": "无法读取本机成就资料。原有资料不会被清除，请确认浏览器储存权限后再试。",
+    "categories": {
+      "all": "全部",
+      "beginner": "入门",
+      "skill": "技巧",
+      "dedication": "毅力",
+      "mastery": "专精",
+      "special": "特殊",
+      "legacy": "历史典藏"
+    },
+    "tiers": {
+      "bronze": "铜",
+      "silver": "银",
+      "gold": "金",
+      "diamond": "钻石"
+    },
+    "series": {
+      "puzzle_master": {
+        "name": "解题宗师",
+        "description": "累计成功解出 24 点题目"
+      },
+      "daily_challenger": {
+        "name": "每日挑战者",
+        "description": "完成不同日期的每日挑战"
+      },
+      "persistent_player": {
+        "name": "持之以恒",
+        "description": "每日挑战最高连续完成天数"
+      },
+      "mental_math_master": {
+        "name": "心算专家",
+        "description": "累计完成心算快答场次"
+      }
+    },
+    "badges": {
+      "first_win": {
+        "name": "初试身手",
+        "description": "第一次成功解出 24 点题目"
+      },
+      "daily_done": {
+        "name": "每日新星",
+        "description": "第一次完成每日挑战"
+      },
+      "challenge_first": {
+        "name": "挑战起步",
+        "description": "挑战模式至少成功解出一题"
+      },
+      "first_classic": {
+        "name": "经典玩家",
+        "description": "第一次完成经典模式"
+      },
+      "first_quick_math": {
+        "name": "心算新手",
+        "description": "第一次完成心算快答"
+      },
+      "first_match": {
+        "name": "配对入门",
+        "description": "第一次完成消消乐模式"
+      },
+      "speed_win": {
+        "name": "闪电解题",
+        "description": "10 秒内成功解出一道 24 点题目"
+      },
+      "all_ops": {
+        "name": "运算大师",
+        "description": "一道题目使用三种不同运算子"
+      },
+      "all_multiply": {
+        "name": "乘法专家",
+        "description": "一道题目使用三个乘号"
+      },
+      "no_skip": {
+        "name": "精准玩家",
+        "description": "经典模式整局不跳过并完成"
+      },
+      "challenge_stage_10": {
+        "name": "十连突破",
+        "description": "挑战模式单场成功解出十题"
+      },
+      "consecutive_5": {
+        "name": "稳定发挥",
+        "description": "连续成功解出五题"
+      },
+      "quick_math_advanced": {
+        "name": "心算进阶者",
+        "description": "第一次完成进阶心算快答"
+      },
+      "multi_mode_3": {
+        "name": "多面玩家",
+        "description": "至少完成三种不同游戏模式"
+      }
+    }
   }
 }
