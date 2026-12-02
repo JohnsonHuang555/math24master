@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
+import { writeAchievementEvent } from '../record';
 import {
   ACHIEVEMENTS_V3_KEY,
   initializeAchievementStorage,
   isAchievementSaveV3,
 } from '../storage';
-import { writeAchievementEvent } from '../record';
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const map = new Map<string, string>(Object.entries(initial));
   return {
     map,
     getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => { map.set(key, value); },
+    setItem: (key: string, value: string) => {
+      map.set(key, value);
+    },
   };
 }
 
@@ -56,31 +58,47 @@ describe('Achievement V2 event gateway (Phase 2)', () => {
       reason: 'duplicate',
     });
     expect(
-      JSON.parse(storage.getItem(ACHIEVEMENTS_V3_KEY) ?? '{}').counters.solvedPuzzles,
+      JSON.parse(storage.getItem(ACHIEVEMENTS_V3_KEY) ?? '{}').counters
+        .solvedPuzzles,
     ).toBe(1);
   });
 
   it('deduplicates a daily date even when a different event ID is submitted', () => {
     const storage = memoryStorage();
-    expect(writeAchievementEvent(storage, {
-      type: 'daily_completed', eventId: 'daily:2026-12-02:complete', date: '2026-12-02',
-    }).accepted).toBe(true);
-    expect(writeAchievementEvent(storage, {
-      type: 'daily_completed', eventId: 'another-device-event', date: '2026-12-02',
-    }).accepted).toBe(false);
     expect(
-      JSON.parse(storage.getItem(ACHIEVEMENTS_V3_KEY) ?? '{}').counters.dailyCompletedDays,
+      writeAchievementEvent(storage, {
+        type: 'daily_completed',
+        eventId: 'daily:2026-12-02:complete',
+        date: '2026-12-02',
+      }).accepted,
+    ).toBe(true);
+    expect(
+      writeAchievementEvent(storage, {
+        type: 'daily_completed',
+        eventId: 'another-device-event',
+        date: '2026-12-02',
+      }).accepted,
+    ).toBe(false);
+    expect(
+      JSON.parse(storage.getItem(ACHIEVEMENTS_V3_KEY) ?? '{}').counters
+        .dailyCompletedDays,
     ).toBe(1);
   });
 
   it('does not allow malformed V3 to be erased by an older store', () => {
     const storage = memoryStorage({
       [ACHIEVEMENTS_V3_KEY]: '{corrupt',
-      'achievements-v2': JSON.stringify({ state: { unlockedIds: ['first_win'] } }),
+      'achievements-v2': JSON.stringify({
+        state: { unlockedIds: ['first_win'] },
+      }),
     });
-    expect(writeAchievementEvent(storage, {
-      type: 'game_completed', eventId: 'game:1', mode: 'classic',
-    })).toEqual({ accepted: false, reason: 'invalid_storage' });
+    expect(
+      writeAchievementEvent(storage, {
+        type: 'game_completed',
+        eventId: 'game:1',
+        mode: 'classic',
+      }),
+    ).toEqual({ accepted: false, reason: 'invalid_storage' });
     expect(storage.getItem(ACHIEVEMENTS_V3_KEY)).toBe('{corrupt');
   });
 
@@ -88,20 +106,30 @@ describe('Achievement V2 event gateway (Phase 2)', () => {
     const storage = memoryStorage();
     expect(initializeAchievementStorage(storage).ok).toBe(true);
     storage.setItem('achievements-v2', '{bad');
-    expect(writeAchievementEvent(storage, {
-      type: 'game_completed', eventId: 'game:1', mode: 'classic',
-    }).accepted).toBe(true);
+    expect(
+      writeAchievementEvent(storage, {
+        type: 'game_completed',
+        eventId: 'game:1',
+        mode: 'classic',
+      }).accepted,
+    ).toBe(true);
   });
 
   it('preserves migration when storage quota is exceeded', () => {
     const items = new Map<string, string>();
     const storage = {
       getItem: (key: string) => items.get(key) ?? null,
-      setItem: (_key: string, _value: string) => { throw new Error('quota'); },
+      setItem: (_key: string, _value: string) => {
+        throw new Error('quota');
+      },
     };
-    expect(writeAchievementEvent(storage, {
-      type: 'game_completed', eventId: 'game:1', mode: 'classic',
-    }).accepted).toBe(false);
+    expect(
+      writeAchievementEvent(storage, {
+        type: 'game_completed',
+        eventId: 'game:1',
+        mode: 'classic',
+      }).accepted,
+    ).toBe(false);
     expect(items.size).toBe(0);
   });
 
@@ -118,7 +146,8 @@ describe('Achievement V2 event gateway (Phase 2)', () => {
       }),
     });
     expect(initializeAchievementStorage(storage)).toEqual({
-      ok: false, error: 'invalid_data',
+      ok: false,
+      error: 'invalid_data',
     });
   });
 });
