@@ -248,7 +248,7 @@ export function useChallengePlay() {
     // 答對：計分 + 加時（隨關卡遞減）+ 下一關
     const symbolCards = selectedCards.filter(c => c.symbol);
     const roundScore = calcRoundScore(symbolCards);
-    const bonus = getStageBonus(stageRef.current);
+    const bonus = getStageBonus(answeredStage);
     toast.success(t('correct', { score: roundScore, bonus }));
     setTotalScore(prev => prev + roundScore);
     setSelectedCards([]);
