@@ -8,7 +8,9 @@ export function useLobbyIdleConnection(socket: Socket, isMatching: boolean) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const suspended = useRef(false);
   const matching = useRef(isMatching);
-  matching.current = isMatching;
+  useEffect(() => {
+    matching.current = isMatching;
+  }, [isMatching]);
 
   const schedule = useCallback(() => {
     if (timer.current !== null) clearTimeout(timer.current);
