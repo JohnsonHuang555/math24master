@@ -4,8 +4,11 @@ import { toast } from 'sonner';
 import { useGameActions } from '@/hooks/useGameActions';
 import { useServerErrorText } from '@/i18n/server-messages';
 import { unlockAchievement } from '@/lib/achievement-manager';
+import {
+  ensureAchievementCollectionReady,
+  recordAchievementEvent,
+} from '@/lib/achievements/record';
 import { trackGameComplete, trackGameStart } from '@/lib/analytics';
-import { ensureAchievementCollectionReady, recordAchievementEvent } from '@/lib/achievements/record';
 import {
   backCard,
   createInitialRoom,
@@ -176,9 +179,13 @@ const useSinglePlay = (difficulty: Difficulty | null) => {
       const eventId = `classic:${achievementRunRef.current}:answer:${++achievementEventCounterRef.current}`;
       if (result.isCorrect) {
         const operators = roomInfo.selectedCards
-          .filter(card => card.symbol && [
-            Symbol.Plus, Symbol.Minus, Symbol.Times, Symbol.Divide,
-          ].includes(card.symbol))
+          .filter(
+            card =>
+              card.symbol &&
+              [Symbol.Plus, Symbol.Minus, Symbol.Times, Symbol.Divide].includes(
+                card.symbol,
+              ),
+          )
           .map(card => card.symbol as '+' | '-' | '*' | '/');
         void recordAchievementEvent({
           type: 'puzzle_solved',
