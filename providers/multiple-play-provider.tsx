@@ -38,6 +38,7 @@ import { Symbol } from '@/models/Symbol';
 // Socket.IO 服務獨立部署，未設定時連至本機開發用的 socket server
 const socket = io(
   process.env.NEXT_PUBLIC_SOCKET_URL || 'http://localhost:3001',
+  { autoConnect: false },
 );
 
 /**
@@ -300,8 +301,7 @@ export function MultiplePlayProvider({ children }: MultiplePlayProviderProps) {
       }
     };
     listeners.on('connect', reconnectWithToken);
-    // socket 在模組載入時就開始連線，重新整理後常常在這個 effect 執行前就連上了，
-    // 錯過 connect 事件會卡在「連線中」：已連上就立即用 token 恢復
+    // 若已有連線（例如開發時熱更新），仍要恢復房間。
     if (socket.connected) reconnectWithToken();
 
     listeners.on(
@@ -422,9 +422,16 @@ export function MultiplePlayProvider({ children }: MultiplePlayProviderProps) {
       });
     });
 
+    // 所有事件監聽器登記完成才建立連線；子元件的初始 emit 由 Socket.IO 緩衝。
+    socket.connect();
+
     return () => {
       listeners.off();
       if (graceTimerRef.current) clearTimeout(graceTimerRef.current);
+      // 離開多人路由時關閉 transport，並停止自動重連。
+      socket.disconnect();
+      // 不將離開前尚未送出的遊戲操作帶入下次多人模式。
+      socket.sendBuffer = [];
     };
   }, [resetState]);
 
