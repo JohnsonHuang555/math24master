@@ -1357,5 +1357,10 @@
       "rule4": "Scoring: a set scores 1 per + or −, 2 per ×, 3 per ÷, +1 for 4 cards and +2 for 5 cards, then a color multiplier (one color ×2, all different ×1.5). Your <b>Turn Score</b> is however much the <b>Table Score</b> rises above its previous high, with at least 1 pt per card played from your hand",
       "rule5": "The game ends when someone <b>empties their hand</b> (or after a <b>Final Round</b> once the deck runs out). The first to go out gets +10; everyone else loses 1 pt per card left and 5 per Joker. Highest total wins"
     }
+  },
+  "Support": {
+    "button": "Support Math24 Master",
+    "title": "Enjoying Math24 Master?",
+    "description": "Your support helps keep the game free and makes future updates possible."
   }
 }
