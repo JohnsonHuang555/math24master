@@ -1468,6 +1468,7 @@
         "name": "多面玩家",
         "description": "至少完成三種不同遊戲模式"
       }
-    }
+    },
+    "categoriesLabel": "成就分類"
   }
 }
