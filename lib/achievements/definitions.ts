@@ -55,9 +55,7 @@ export const SERIES = {
 
 export type SeriesId = keyof typeof SERIES;
 export type SeriesAchievementId = `${SeriesId}_${AchievementTier}`;
-export type CollectionAchievementId =
-  | SingleAchievementId
-  | SeriesAchievementId;
+export type CollectionAchievementId = SingleAchievementId | SeriesAchievementId;
 
 export type AchievementDefinition = {
   id: CollectionAchievementId;
