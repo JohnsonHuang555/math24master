@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { SupportButton } from '@/components/support-button';
 import { useLocale, useTranslations } from 'next-intl';
 import { LOCALE_LABELS } from '@/i18n/locales';
 import { Link } from '@/i18n/navigation';
@@ -44,6 +45,7 @@ const Footer = () => {
             ))}
           </nav>
         )}
+        <SupportButton placement="footer" className="lg:order-2" />
         <p className="text-[13px] text-ink-2 lg:order-2 lg:flex-1">
           {t('footer')}
         </p>
