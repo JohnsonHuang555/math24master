@@ -30,7 +30,11 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function StatsModal({ isOpen, onClose, onOpenAchievements }: StatsModalProps) {
+export function StatsModal({
+  isOpen,
+  onClose,
+  onOpenAchievements,
+}: StatsModalProps) {
   const t = useTranslations('Stats');
   const tCommon = useTranslations('Common');
   const {
