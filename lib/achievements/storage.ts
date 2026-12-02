@@ -20,7 +20,9 @@ const isNonnegativeInteger = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
 /** Reject damaged/future-schema data rather than resetting an existing player's collection. */
-export function isAchievementSaveV3(value: unknown): value is AchievementSaveV3 {
+export function isAchievementSaveV3(
+  value: unknown,
+): value is AchievementSaveV3 {
   if (!isRecord(value) || value.schemaVersion !== 3) return false;
   if (
     !isRecord(value.unlockedAt) ||
