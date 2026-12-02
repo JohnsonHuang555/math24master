@@ -56,13 +56,14 @@ import {
 import {
   emitBuzzerGameOver,
   emitGameOver,
-  emitJoinRoomSuccess,
   emitJoinRoomSuccessTo,
+  emitJoinRoomSuccess as emitJoinRoomSuccessToPlayers,
   emitPlayerReconnectSuccess,
   emitRoomList,
-  emitRoomUpdate,
+  emitRoomUpdate as emitRoomUpdateToPlayers,
   setSocketPlayer,
 } from './room-emitter';
+import { serializeLobbyRoom } from './room-view';
 
 /** 各種等待時間；正式環境用預設值，測試可以縮短 */
 export type GameServerOptions = {
@@ -128,6 +129,43 @@ export function attachGameServer(
   overrides: Partial<GameServerOptions> = {},
 ) {
   const options = { ...DEFAULT_GAME_SERVER_OPTIONS, ...overrides };
+
+  // 大廳訂閱只保存公開列表的搜尋條件，不加入遊戲房間頻道。
+  type LobbyQuery = { roomName: string; showEmpty: boolean };
+  const lobbySubscribers = new Map<
+    Socket,
+    { query: LobbyQuery; signature: string }
+  >();
+  const lobbySignature = (rooms: Room[]) =>
+    JSON.stringify(rooms.map(serializeLobbyRoom));
+  let lastLobbySignature = '';
+
+  const notifyLobbyChanged = () => {
+    if (!lobbySubscribers.size) return;
+    const signature = lobbySignature(getCurrentRooms());
+    if (signature === lastLobbySignature) return;
+    lastLobbySignature = signature;
+    for (const [socket, subscription] of lobbySubscribers) {
+      const rooms = getCurrentRooms(subscription.query);
+      const nextSignature = lobbySignature(rooms);
+      if (nextSignature === subscription.signature) continue;
+      subscription.signature = nextSignature;
+      emitRoomList(socket, rooms);
+    }
+  };
+
+  const emitRoomUpdate = (
+    ...args: Parameters<typeof emitRoomUpdateToPlayers>
+  ) => {
+    emitRoomUpdateToPlayers(...args);
+    notifyLobbyChanged();
+  };
+  const emitJoinRoomSuccess = (
+    ...args: Parameters<typeof emitJoinRoomSuccessToPlayers>
+  ) => {
+    emitJoinRoomSuccessToPlayers(...args);
+    notifyLobbyChanged();
+  };
 
   // ── 連線與玩家的對應 ────────────────────────────────────────────────────────
   const playerOfSocket = new Map<string, string>();
@@ -794,6 +832,7 @@ export function attachGameServer(
     if ('roomDeleted' in result) {
       _clearRoomTimers(result.roomId);
       _clearQuickMatchTimer(result.roomId);
+      notifyLobbyChanged();
       return;
     }
 
@@ -1194,6 +1233,21 @@ export function attachGameServer(
       },
     );
 
+    on<Partial<LobbyQuery>>(SocketEvent.SubscribeLobby, payload => {
+      const query = {
+        roomName: typeof payload.roomName === 'string' ? payload.roomName : '',
+        showEmpty: payload.showEmpty === true,
+      };
+      const rooms = getCurrentRooms(query);
+      const signature = lobbySignature(rooms);
+      lobbySubscribers.set(socket, { query, signature });
+      lastLobbySignature = lobbySignature(getCurrentRooms());
+      emitRoomList(socket, rooms);
+    });
+    socket.on(SocketEvent.UnsubscribeLobby, () => {
+      lobbySubscribers.delete(socket);
+    });
+
     on<{ roomName: string; showEmpty: boolean } | undefined>(
       SocketEvent.SearchRooms,
       payload => {
@@ -1346,6 +1400,7 @@ export function attachGameServer(
     });
 
     socket.on('disconnect', reason => {
+      lobbySubscribers.delete(socket);
       const playerId = playerOfSocket.get(socket.id);
       // 這個 socket 沒有代表任何玩家，或玩家已經用新的 socket 重連
       if (!playerId || socketOfPlayer.get(playerId) !== socket.id) {
@@ -1451,6 +1506,7 @@ export function attachGameServer(
     },
     /** 測試用：停掉所有計時器 */
     close() {
+      lobbySubscribers.clear();
       for (const map of [
         disconnectGraceTimerMap,
         buzzerAnswerTimerMap,

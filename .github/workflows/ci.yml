@@ -40,7 +40,21 @@ jobs:
         run: npm ci
 
       - name: Format
-        run: npm run format:check
+        run: |
+          if ! npm run format:check; then
+            npm run format
+            git --no-pager diff --no-ext-diff
+            git diff --binary > "$RUNNER_TEMP/prettier.patch"
+            exit 1
+          fi
+
+      - name: Upload formatting patch
+        if: failure() && hashFiles('**/package-lock.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: prettier-fix
+          path: ${{ runner.temp }}/prettier.patch
+          if-no-files-found: ignore
 
       - name: Lint
         run: npm run lint
