@@ -1,5 +1,5 @@
-import { migrateIfNeeded, parseStoredJson } from './migration';
 import type { AchievementSaveV3 } from './engine';
+import { migrateIfNeeded, parseStoredJson } from './migration';
 
 export const ACHIEVEMENTS_V3_KEY = 'achievements-v3';
 const LEGACY_KEY = 'achievements-v2';
@@ -8,7 +8,10 @@ const DAILY_KEY = 'math24_daily_records';
 
 export type MigrationReadResult =
   | { ok: true; state: AchievementSaveV3; origin: 'existing' | 'migrated' }
-  | { ok: false; error: 'storage_unavailable' | 'invalid_data' | 'write_failed' };
+  | {
+      ok: false;
+      error: 'storage_unavailable' | 'invalid_data' | 'write_failed';
+    };
 
 /**
  * Explicit opt-in entry point for Phase 2. Phase 1 does not call this at runtime.
