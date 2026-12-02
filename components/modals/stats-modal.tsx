@@ -1,12 +1,8 @@
 'use client';
 
-import { Award, BarChart2 } from 'lucide-react';
+import { BarChart2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { formatTimePrecise } from '@/lib/utils';
-import {
-  VISIBLE_ACHIEVEMENTS,
-  useAchievementStore,
-} from '@/stores/achievement-store';
 import { useStatsStore } from '@/stores/stats-store';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -52,12 +48,6 @@ export function StatsModal({ isOpen, onClose, onOpenAchievements }: StatsModalPr
     quickMathAdvancedPlays,
     quickMathAdvancedBestSeconds,
   } = useStatsStore();
-  const unlockedIds = useAchievementStore(state => state.unlockedIds);
-
-  const unlockedValidCount = unlockedIds.filter(id =>
-    VISIBLE_ACHIEVEMENTS.some(a => a.id === id),
-  ).length;
-
   const fastestPlayDisplay =
     classicFastestPlayMs > 0
       ? `${(classicFastestPlayMs / 1000).toFixed(1)}s`
@@ -157,36 +147,15 @@ export function StatsModal({ isOpen, onClose, onOpenAchievements }: StatsModalPr
             </div>
           </div>
 
-          {/* 成就解鎖進度 */}
-          <div className="grid grid-cols-1 gap-4">
-            <div className="rounded-lg border bg-muted/30 p-4">
-              <SectionTitle>{t('achievements')}</SectionTitle>
-              <div className="flex flex-col items-center gap-1">
-                <div className="flex items-center gap-1.5">
-                  <Award className="h-5 w-5 text-yellow-400" />
-                  <span className="text-2xl font-bold tabular-nums">
-                    {unlockedValidCount}
-                  </span>
-                  <span className="text-sm text-muted-foreground">
-                    / {VISIBLE_ACHIEVEMENTS.length}
-                  </span>
-                </div>
-                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-yellow-400 transition-all"
-                    style={{
-                      width: `${Math.round((unlockedValidCount / VISIBLE_ACHIEVEMENTS.length) * 100)}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
+          {/* V2 collection completion is available in the dedicated gallery. */}
+          <div className="rounded-lg border bg-muted/30 p-4">
+            <SectionTitle>{t('achievements')}</SectionTitle>
+            <Button variant="outline" onClick={onOpenAchievements}>
+              {t('achievements')}
+            </Button>
           </div>
         </div>
 
-        <Button variant="outline" onClick={onOpenAchievements}>
-          {t('achievements')}
-        </Button>
         <Button variant="outline" onClick={onClose}>
           {tCommon('close')}
         </Button>
