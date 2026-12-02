@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useLobbyIdleConnection } from '@/hooks/useLobbyIdleConnection';
 import Image from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
@@ -28,6 +27,7 @@ import { PlayerNameModal } from '@/components/modals/player-name-modal';
 import { RuleModal } from '@/components/modals/rule-modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useLobbyIdleConnection } from '@/hooks/useLobbyIdleConnection';
 import { Link, useHardNavigate, useRouter } from '@/i18n/navigation';
 import { getMultiplayerTracker } from '@/lib/multiplayer-tracking';
 import { containsProfanity } from '@/lib/profanity';
@@ -198,7 +198,7 @@ export default function MultiplePlayPage() {
       socket.off(SocketEvent.GetRoomsResponse, handleRooms);
       socket.off(SocketEvent.JoinRoomSuccess, handleJoined);
     };
-  }, [router, socket, searchRooms, tLobby]);
+  }, [router, socket, tLobby]);
 
   useEffect(() => {
     if (isConfirmed) {
