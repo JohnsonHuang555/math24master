@@ -1,27 +1,44 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Award, BookOpen, Check, Lock, Medal, Sparkles, Target, Trophy } from 'lucide-react';
+import {
+  Award,
+  BookOpen,
+  Check,
+  Lock,
+  Medal,
+  Sparkles,
+  Target,
+  Trophy,
+} from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   ACHIEVEMENT_CATEGORIES,
+  type AchievementCategory,
   COLLECTION_ACHIEVEMENTS,
   LEGACY_ACHIEVEMENT_IDS,
   SERIES,
   SINGLE_ACHIEVEMENTS,
-  TIERS,
-  type AchievementCategory,
   type SeriesId,
+  TIERS,
 } from '@/lib/achievements/definitions';
 import {
-  collectionUnlockedCount,
   type AchievementSaveV3,
+  collectionUnlockedCount,
 } from '@/lib/achievements/engine';
 import { ensureAchievementCollectionReady } from '@/lib/achievements/record';
-import { ACHIEVEMENTS_V3_KEY, isAchievementSaveV3 } from '@/lib/achievements/storage';
+import {
+  ACHIEVEMENTS_V3_KEY,
+  isAchievementSaveV3,
+} from '@/lib/achievements/storage';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 type AchievementModalProps = {
   isOpen: boolean;
@@ -84,7 +101,13 @@ function useCollectionSave(isOpen: boolean) {
   return { save, unavailable };
 }
 
-function ProgressTrack({ current, target }: { current: number; target: number }) {
+function ProgressTrack({
+  current,
+  target,
+}: {
+  current: number;
+  target: number;
+}) {
   const percentage = Math.min(100, Math.round((current / target) * 100));
   return (
     <div
@@ -130,9 +153,13 @@ export function AchievementModal({ isOpen, onClose }: AchievementModalProps) {
         item.progressTarget!,
       ),
     }));
-    return remaining.sort(
-      (a, b) => b.current / b.item.progressTarget! - a.current / a.item.progressTarget!,
-    )[0] ?? null;
+    return (
+      remaining.sort(
+        (a, b) =>
+          b.current / b.item.progressTarget! -
+          a.current / a.item.progressTarget!,
+      )[0] ?? null
+    );
   }, [save]);
 
   const unlockedDate = (value: number | null | undefined) =>
@@ -156,19 +183,30 @@ export function AchievementModal({ isOpen, onClose }: AchievementModalProps) {
 
         <div className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto pr-1">
           {unavailable ? (
-            <p role="status" className="rounded-xl bg-sunken p-4 text-sm text-ink-2">
+            <p
+              role="status"
+              className="rounded-xl bg-sunken p-4 text-sm text-ink-2"
+            >
               {t('unavailable')}
             </p>
           ) : !save ? (
-            <p role="status" className="rounded-xl bg-sunken p-4 text-sm text-ink-2">
+            <p
+              role="status"
+              className="rounded-xl bg-sunken p-4 text-sm text-ink-2"
+            >
               {t('loading')}
             </p>
           ) : (
             <>
-              <section className="space-y-3 rounded-xl border border-line bg-surface p-4" aria-label={t('progressLabel')}>
+              <section
+                className="space-y-3 rounded-xl border border-line bg-surface p-4"
+                aria-label={t('progressLabel')}
+              >
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-xs font-semibold text-ink-2">{t('progressLabel')}</p>
+                    <p className="text-xs font-semibold text-ink-2">
+                      {t('progressLabel')}
+                    </p>
                     <p className="font-display text-2xl font-extrabold text-ink">
                       {t('unlockedCount', { unlocked: unlockedCount, total })}
                     </p>
@@ -185,19 +223,29 @@ export function AchievementModal({ isOpen, onClose }: AchievementModalProps) {
                       {t('nextGoal')}
                     </div>
                     <div className="flex justify-between gap-2 text-sm text-ink-2">
-                      <span>{t(`series.${nextGoal.item.seriesId}.name`)} · {t(`tiers.${nextGoal.item.tier}`)}</span>
+                      <span>
+                        {t(`series.${nextGoal.item.seriesId}.name`)} ·{' '}
+                        {t(`tiers.${nextGoal.item.tier}`)}
+                      </span>
                       <span className="shrink-0 tabular-nums">
                         {nextGoal.current} / {nextGoal.item.progressTarget}
                       </span>
                     </div>
                     <div className="mt-2">
-                      <ProgressTrack current={nextGoal.current} target={nextGoal.item.progressTarget!} />
+                      <ProgressTrack
+                        current={nextGoal.current}
+                        target={nextGoal.item.progressTarget!}
+                      />
                     </div>
                   </div>
                 )}
               </section>
 
-              <div className="flex gap-1 overflow-x-auto rounded-lg bg-sunken p-1" role="tablist" aria-label={t('categoriesLabel')}>
+              <div
+                className="flex gap-1 overflow-x-auto rounded-lg bg-sunken p-1"
+                role="tablist"
+                aria-label={t('categoriesLabel')}
+              >
                 {TABS.map(tab => (
                   <button
                     key={tab}
@@ -207,7 +255,9 @@ export function AchievementModal({ isOpen, onClose }: AchievementModalProps) {
                     onClick={() => setActiveTab(tab)}
                     className={cn(
                       'min-h-10 shrink-0 rounded-md px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-primary',
-                      activeTab === tab ? 'bg-surface text-ink shadow-sm' : 'text-ink-2 hover:text-ink',
+                      activeTab === tab
+                        ? 'bg-surface text-ink shadow-sm'
+                        : 'text-ink-2 hover:text-ink',
                     )}
                   >
                     {t(`categories.${tab}`)}
@@ -222,57 +272,108 @@ export function AchievementModal({ isOpen, onClose }: AchievementModalProps) {
                     const timestamp = save.legacyUnlockedAt[id];
                     if (timestamp === undefined) return null;
                     return (
-                      <div key={id} className="flex items-center gap-3 rounded-xl border border-line p-3">
-                        <BookOpen aria-hidden="true" className="h-5 w-5 text-primary" />
+                      <div
+                        key={id}
+                        className="flex items-center gap-3 rounded-xl border border-line p-3"
+                      >
+                        <BookOpen
+                          aria-hidden="true"
+                          className="h-5 w-5 text-primary"
+                        />
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-bold">{tOld(`items.${id}.name`)}</p>
-                          <p className="text-xs text-ink-2">{unlockedDate(timestamp)}</p>
+                          <p className="text-sm font-bold">
+                            {tOld(`items.${id}.name`)}
+                          </p>
+                          <p className="text-xs text-ink-2">
+                            {unlockedDate(timestamp)}
+                          </p>
                         </div>
                       </div>
                     );
                   })}
-                  {LEGACY_ONLY.every(id => save.legacyUnlockedAt[id] === undefined) && (
-                    <p className="text-sm text-ink-2">{t('noLegacy')}</p>
-                  )}
+                  {LEGACY_ONLY.every(
+                    id => save.legacyUnlockedAt[id] === undefined,
+                  ) && <p className="text-sm text-ink-2">{t('noLegacy')}</p>}
                 </section>
               ) : (
                 <>
                   {filteredSeries.length > 0 && (
                     <section className="space-y-2">
                       <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
-                        <Medal aria-hidden="true" className="h-4 w-4 text-primary" />
+                        <Medal
+                          aria-hidden="true"
+                          className="h-4 w-4 text-primary"
+                        />
                         {t('tieredTitle')}
                       </h3>
                       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         {filteredSeries.map(id => {
                           const series = SERIES[id];
                           const current = save.counters[series.counter];
-                          const earned = TIERS.filter(tier =>
-                            save.unlockedAt[`${id}_${tier}`] !== undefined,
+                          const earned = TIERS.filter(
+                            tier =>
+                              save.unlockedAt[`${id}_${tier}`] !== undefined,
                           );
                           const nextIndex = earned.length;
                           const nextTarget = series.targets[nextIndex];
                           return (
-                            <div key={id} className="space-y-2 rounded-xl border border-line bg-surface p-3">
+                            <div
+                              key={id}
+                              className="space-y-2 rounded-xl border border-line bg-surface p-3"
+                            >
                               <div className="flex items-center gap-2">
-                                <Award aria-hidden="true" className="h-5 w-5 text-primary" />
+                                <Award
+                                  aria-hidden="true"
+                                  className="h-5 w-5 text-primary"
+                                />
                                 <div className="min-w-0">
-                                  <p className="text-sm font-bold text-ink">{t(`series.${id}.name`)}</p>
-                                  <p className="text-xs text-ink-2">{t(`series.${id}.description`)}</p>
+                                  <p className="text-sm font-bold text-ink">
+                                    {t(`series.${id}.name`)}
+                                  </p>
+                                  <p className="text-xs text-ink-2">
+                                    {t(`series.${id}.description`)}
+                                  </p>
                                 </div>
                               </div>
-                              <div className="grid grid-cols-4 gap-1" aria-label={t('tierProgress')}>
+                              <div
+                                className="grid grid-cols-4 gap-1"
+                                aria-label={t('tierProgress')}
+                              >
                                 {TIERS.map(tier => {
-                                  const achieved = save.unlockedAt[`${id}_${tier}`] !== undefined;
+                                  const achieved =
+                                    save.unlockedAt[`${id}_${tier}`] !==
+                                    undefined;
                                   return (
-                                    <div key={tier} className={cn(
-                                      'flex flex-col items-center gap-1 rounded-md p-1.5',
-                                      achieved ? 'bg-primary/10 text-primary' : 'bg-sunken text-ink-2',
-                                    )} title={achieved ? unlockedDate(save.unlockedAt[`${id}_${tier}`]) : undefined}>
-                                      {achieved
-                                        ? <Medal aria-hidden="true" className="h-5 w-5" />
-                                        : <Lock aria-hidden="true" className="h-5 w-5" />}
-                                      <span className="text-[10px] font-semibold">{t(`tiers.${tier}`)}</span>
+                                    <div
+                                      key={tier}
+                                      className={cn(
+                                        'flex flex-col items-center gap-1 rounded-md p-1.5',
+                                        achieved
+                                          ? 'bg-primary/10 text-primary'
+                                          : 'bg-sunken text-ink-2',
+                                      )}
+                                      title={
+                                        achieved
+                                          ? unlockedDate(
+                                              save.unlockedAt[`${id}_${tier}`],
+                                            )
+                                          : undefined
+                                      }
+                                    >
+                                      {achieved ? (
+                                        <Medal
+                                          aria-hidden="true"
+                                          className="h-5 w-5"
+                                        />
+                                      ) : (
+                                        <Lock
+                                          aria-hidden="true"
+                                          className="h-5 w-5"
+                                        />
+                                      )}
+                                      <span className="text-[10px] font-semibold">
+                                        {t(`tiers.${tier}`)}
+                                      </span>
                                     </div>
                                   );
                                 })}
@@ -281,13 +382,22 @@ export function AchievementModal({ isOpen, onClose }: AchievementModalProps) {
                                 <>
                                   <div className="flex justify-between text-xs text-ink-2">
                                     <span>{t('nextTier')}</span>
-                                    <span className="tabular-nums">{current} / {nextTarget}</span>
+                                    <span className="tabular-nums">
+                                      {current} / {nextTarget}
+                                    </span>
                                   </div>
-                                  <ProgressTrack current={current} target={nextTarget} />
+                                  <ProgressTrack
+                                    current={current}
+                                    target={nextTarget}
+                                  />
                                 </>
                               ) : (
                                 <p className="flex items-center gap-1 text-xs font-bold text-primary">
-                                  <Check aria-hidden="true" className="h-4 w-4" />{t('seriesComplete')}
+                                  <Check
+                                    aria-hidden="true"
+                                    className="h-4 w-4"
+                                  />
+                                  {t('seriesComplete')}
                                 </p>
                               )}
                             </div>
@@ -300,7 +410,10 @@ export function AchievementModal({ isOpen, onClose }: AchievementModalProps) {
                   {filteredSingles.length > 0 && (
                     <section className="space-y-2">
                       <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
-                        <Sparkles aria-hidden="true" className="h-4 w-4 text-primary" />
+                        <Sparkles
+                          aria-hidden="true"
+                          className="h-4 w-4 text-primary"
+                        />
                         {t('individualTitle')}
                       </h3>
                       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -308,24 +421,48 @@ export function AchievementModal({ isOpen, onClose }: AchievementModalProps) {
                           const timestamp = save.unlockedAt[item.id];
                           const achieved = timestamp !== undefined;
                           return (
-                            <div key={item.id} className={cn(
-                              'flex gap-3 rounded-xl border p-3',
-                              achieved ? 'border-primary/30 bg-primary/5' : 'border-line bg-sunken/50',
-                            )}>
-                              <div className={cn(
-                                'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
-                                achieved ? 'bg-primary/10 text-primary' : 'bg-sunken text-ink-2',
-                              )}>
-                                {achieved
-                                  ? <Award aria-hidden="true" className="h-5 w-5" />
-                                  : <Lock aria-hidden="true" className="h-5 w-5" />}
+                            <div
+                              key={item.id}
+                              className={cn(
+                                'flex gap-3 rounded-xl border p-3',
+                                achieved
+                                  ? 'border-primary/30 bg-primary/5'
+                                  : 'border-line bg-sunken/50',
+                              )}
+                            >
+                              <div
+                                className={cn(
+                                  'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
+                                  achieved
+                                    ? 'bg-primary/10 text-primary'
+                                    : 'bg-sunken text-ink-2',
+                                )}
+                              >
+                                {achieved ? (
+                                  <Award
+                                    aria-hidden="true"
+                                    className="h-5 w-5"
+                                  />
+                                ) : (
+                                  <Lock
+                                    aria-hidden="true"
+                                    className="h-5 w-5"
+                                  />
+                                )}
                               </div>
                               <div className="min-w-0">
-                                <p className="text-sm font-bold text-ink">{t(`badges.${item.id}.name`)}</p>
-                                <p className="text-xs text-ink-2">{t(`badges.${item.id}.description`)}</p>
+                                <p className="text-sm font-bold text-ink">
+                                  {t(`badges.${item.id}.name`)}
+                                </p>
+                                <p className="text-xs text-ink-2">
+                                  {t(`badges.${item.id}.description`)}
+                                </p>
                                 {achieved && (
                                   <p className="mt-1 flex items-center gap-1 text-xs text-primary">
-                                    <Check aria-hidden="true" className="h-3 w-3" />
+                                    <Check
+                                      aria-hidden="true"
+                                      className="h-3 w-3"
+                                    />
                                     {unlockedDate(timestamp)}
                                   </p>
                                 )}
