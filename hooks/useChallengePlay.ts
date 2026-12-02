@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useTimer } from '@/hooks/useTimer';
 import { unlockAchievement } from '@/lib/achievement-manager';
 import { trackGameComplete, trackGameStart } from '@/lib/analytics';
+import { ensureAchievementCollectionReady, recordAchievementEvent } from '@/lib/achievements/record';
 import { generateOnePuzzle } from '@/lib/puzzle-generator';
 import { calcRoundScore } from '@/lib/scoring';
 import { calculateAnswer } from '@/lib/utils';
@@ -87,6 +88,9 @@ export function useChallengePlay() {
   const skipCountRef = useRef(0);
   // 同一關內連續跳過次數，決定遞增懲罰，答對後歸零
   const skipsSinceCorrectRef = useRef(0);
+  const achievementRunRef = useRef('');
+  const finishedRef = useRef(false);
+  const roundStartedAtRef = useRef(0);
   useEffect(() => {
     stageRef.current = stage;
   }, [stage]);
@@ -118,6 +122,8 @@ export function useChallengePlay() {
       finalScore: number,
       reason: ChallengeFinishReason = 'timeout',
     ) => {
+      if (finishedRef.current) return;
+      finishedRef.current = true;
       pause();
       setFinishReason(reason);
       // 「關卡數」統一採用「已答對題數」，避免和選單卡片／玩家統計的
@@ -145,6 +151,16 @@ export function useChallengePlay() {
       useAchievementStore.getState().updateChallengeBestStage(answeredCount);
       if (answeredCount >= 1) unlockAchievement('challenge_first');
       if (answeredCount >= 10) unlockAchievement('challenge_stage_10');
+      void recordAchievementEvent({
+        type: 'challenge_result',
+        eventId: `challenge:${achievementRunRef.current}:result`,
+        bestStage: answeredCount,
+      });
+      void recordAchievementEvent({
+        type: 'game_completed',
+        eventId: `challenge:${achievementRunRef.current}:completed`,
+        mode: 'challenge',
+      });
 
       trackGameComplete('challenge', { reason, stage: answeredCount });
       setStatus('finished');
@@ -158,6 +174,10 @@ export function useChallengePlay() {
   }, []);
 
   const startGame = useCallback(() => {
+    achievementRunRef.current = crypto.randomUUID();
+    finishedRef.current = false;
+    roundStartedAtRef.current = Date.now();
+    void ensureAchievementCollectionReady();
     setCurrentNumbers(generateNextPuzzle(1));
     setStage(1);
     setTotalScore(0);
@@ -202,8 +222,28 @@ export function useChallengePlay() {
 
     if (Math.abs(answer - 24) > 1e-9) {
       toast.error(t('wrongAnswer', { answer }));
+      void recordAchievementEvent({
+        type: 'puzzle_failed',
+        eventId: `challenge:${achievementRunRef.current}:wrong:${crypto.randomUUID()}`,
+        mode: 'challenge',
+      });
       return;
     }
+
+    // 成就：同一個關卡成功解題最多計算一次，跳過同關換題也不重複。
+    const answeredStage = stageRef.current;
+    const operators = selectedCards
+      .filter(card => card.symbol && ['+', '-', '*', '/'].includes(card.symbol))
+      .map(card => card.symbol as '+' | '-' | '*' | '/');
+    void recordAchievementEvent({
+      type: 'puzzle_solved',
+      eventId: `challenge:${achievementRunRef.current}:stage:${answeredStage}`,
+      mode: 'challenge',
+      elapsedMs: Date.now() - roundStartedAtRef.current,
+      operators,
+    });
+    roundStartedAtRef.current = Date.now();
+    stageRef.current = answeredStage + 1;
 
     // 答對：計分 + 加時（隨關卡遞減）+ 下一關
     const symbolCards = selectedCards.filter(c => c.symbol);
@@ -225,6 +265,12 @@ export function useChallengePlay() {
   const skipPuzzle = useCallback((): number => {
     // 跳過扣時（懲罰遞增）、不計關數，只換一組新牌
     const penalty = getSkipPenalty(skipsSinceCorrectRef.current);
+    void recordAchievementEvent({
+      type: 'puzzle_failed',
+      eventId: `challenge:${achievementRunRef.current}:skip:${crypto.randomUUID()}`,
+      mode: 'challenge',
+    });
+    roundStartedAtRef.current = Date.now();
     addSeconds(-penalty);
     skipsSinceCorrectRef.current += 1;
     setNextSkipPenalty(getSkipPenalty(skipsSinceCorrectRef.current));
