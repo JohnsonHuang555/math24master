@@ -465,3 +465,30 @@ test.describe('多人分析事件', () => {
     expect(sent).not.toMatch(/token|password/i);
   });
 });
+
+test('多人 Socket 僅在多人路由連線，SPA 回首頁後關閉且可重新進入', async ({
+  browser,
+}) => {
+  const page = await openPlayer(browser, 'Lifecycle');
+  const sockets: import('@playwright/test').WebSocket[] = [];
+  page.on('websocket', ws => {
+    if (ws.url().includes('/socket.io/')) sockets.push(ws);
+  });
+  await page.goto('/');
+  const navigate = (path: string) =>
+    page.evaluate(p => {
+      (
+        window as unknown as { next: { router: { push: (p: string) => void } } }
+      ).next.router.push(p);
+    }, path);
+
+  await navigate('/multiple-play');
+  await expect.poll(() => sockets.filter(ws => !ws.isClosed()).length).toBe(1);
+  await navigate('/');
+  await expect.poll(() => sockets.filter(ws => !ws.isClosed()).length).toBe(0);
+  const previousCount = sockets.length;
+  await navigate('/multiple-play');
+  await expect.poll(() => sockets.filter(ws => !ws.isClosed()).length).toBe(1);
+  expect(sockets.length).toBeGreaterThan(previousCount);
+  await page.context().close();
+});
