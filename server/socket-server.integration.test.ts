@@ -895,3 +895,54 @@ describe('玩家身分映射（socket 與玩家的綁定）', () => {
     await waitFor(() => !game.getCurrentRoom('room-2'));
   });
 });
+
+describe('lobby subscriptions', () => {
+  it('pushes changes only to subscribed viewers', async () => {
+    const viewer = await newClient();
+    const outsider = await newClient();
+    const initial = next<LobbyRoomSummary[]>(
+      viewer,
+      SocketEvent.GetRoomsResponse,
+    );
+    viewer.emit(SocketEvent.SubscribeLobby, { roomName: 'R' });
+    expect(await initial).toEqual([]);
+
+    const created = next<LobbyRoomSummary[]>(
+      viewer,
+      SocketEvent.GetRoomsResponse,
+    );
+    const host = await join('Host', 'room-1', { roomName: 'R' });
+    expect(await created).toMatchObject([{ roomName: 'R', playerCount: 1 }]);
+
+    const joined = next<LobbyRoomSummary[]>(
+      viewer,
+      SocketEvent.GetRoomsResponse,
+    );
+    const guest = await join('Guest', 'room-1');
+    expect(await joined).toMatchObject([{ roomName: 'R', playerCount: 2 }]);
+
+    const unchanged = nothing(viewer, SocketEvent.GetRoomsResponse);
+    guest.socket.emit(SocketEvent.ReadyGame, { roomId: 'room-1' });
+    expect(await unchanged).toBe(true);
+
+    const deleted = next<LobbyRoomSummary[]>(
+      viewer,
+      SocketEvent.GetRoomsResponse,
+      rooms => rooms.length === 0,
+    );
+    host.socket.disconnect();
+    guest.socket.disconnect();
+    expect(await deleted).toEqual([]);
+
+    viewer.emit(SocketEvent.UnsubscribeLobby);
+    // Round trip ensures the server processed unsubscribe before room creation.
+    const legacy = next(viewer, SocketEvent.GetRoomsResponse);
+    viewer.emit(SocketEvent.SearchRooms);
+    await legacy;
+    const noPush = nothing(viewer, SocketEvent.GetRoomsResponse);
+    const noOutsiderPush = nothing(outsider, SocketEvent.GetRoomsResponse);
+    await join('Other', 'room-2', { roomName: 'R' });
+    expect(await noPush).toBe(true);
+    expect(await noOutsiderPush).toBe(true);
+  });
+});
