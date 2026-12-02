@@ -224,8 +224,8 @@ export function AchievementModal({ isOpen, onClose }: AchievementModalProps) {
                     </div>
                     <div className="flex justify-between gap-2 text-sm text-ink-2">
                       <span>
-                        {t(`series.${nextGoal.item.seriesId}.name`)} ·{' '}
-                        {t(`tiers.${nextGoal.item.tier}`)}
+                        {t(`series.${nextGoal.item.seriesId!}.name`)} ·{' '}
+                        {t(`tiers.${nextGoal.item.tier!}`)}
                       </span>
                       <span className="shrink-0 tabular-nums">
                         {nextGoal.current} / {nextGoal.item.progressTarget}
