@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useLobbyIdleConnection } from '@/hooks/useLobbyIdleConnection';
 import Image from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
@@ -158,6 +159,7 @@ export default function MultiplePlayPage() {
   const { onOpen, isConfirmed, onReset } = useAlertDialogStore(state => state);
   const { data: session, status } = useSession();
   const { guestName } = useGuestStore();
+  const wakeLobby = useLobbyIdleConnection(socket, isMatching);
 
   useEffect(() => {
     if (status === 'loading') return;
@@ -177,8 +179,6 @@ export default function MultiplePlayPage() {
   }, [status, session, guestName]);
 
   useEffect(() => {
-    searchRooms();
-
     const handleRooms = (r: LobbyRoomSummary[]) => {
       setRooms(r || []);
     };
@@ -208,14 +208,19 @@ export default function MultiplePlayPage() {
   }, [isConfirmed, onReset, selectedRoomId]);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      searchRooms({
-        roomName: searchedRoomName,
-        showEmpty: false,
-      });
-    }, RELOAD_ROOMS_TIMER);
-    return () => clearInterval(interval);
-  }, [searchRooms, searchedRoomName]);
+    const refresh = () => {
+      // 不在閒置或網路中斷期間累積待送出的搜尋事件。
+      if (!socket.connected) return;
+      searchRooms({ roomName: searchedRoomName, showEmpty: false });
+    };
+    socket.on('connect', refresh);
+    refresh();
+    const interval = setInterval(refresh, RELOAD_ROOMS_TIMER);
+    return () => {
+      clearInterval(interval);
+      socket.off('connect', refresh);
+    };
+  }, [searchRooms, searchedRoomName, socket]);
 
   const isSearching = searchedRoomName.trim() !== '';
 
@@ -224,6 +229,7 @@ export default function MultiplePlayPage() {
       setIsOpenNameModal(true);
       return;
     }
+    wakeLobby();
     setIsMatching(true);
     quickMatch(playerName);
   };
@@ -286,6 +292,7 @@ export default function MultiplePlayPage() {
         isOpen={isOpenCreateRoomModal}
         onOpenChange={setIsOpenCreateRoomModal}
         onConfirm={(roomName, maxPlayers, password, gameType) => {
+          wakeLobby();
           joinRoom(
             playerName,
             roomId,
