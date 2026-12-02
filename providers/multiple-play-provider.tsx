@@ -285,7 +285,17 @@ export function MultiplePlayProvider({ children }: MultiplePlayProviderProps) {
     });
 
     // 斷線：顯示重連中 UI
-    listeners.on('disconnect', () => {
+    listeners.on('disconnect', reason => {
+      // 大廳閒置主動斷線不是遊戲中斷線，不啟動房間重連寬限期。
+      if (
+        reason === 'io client disconnect' &&
+        !sessionStorage.getItem('reconnectToken')
+      ) {
+        if (graceTimerRef.current) clearTimeout(graceTimerRef.current);
+        wasReconnectingRef.current = false;
+        return;
+      }
+      if (graceTimerRef.current) clearTimeout(graceTimerRef.current);
       wasReconnectingRef.current = true;
       setConnectionStatus('reconnecting');
       graceTimerRef.current = setTimeout(() => {
@@ -298,6 +308,10 @@ export function MultiplePlayProvider({ children }: MultiplePlayProviderProps) {
       const token = sessionStorage.getItem('reconnectToken');
       if (token) {
         socket.emit(SocketEvent.PlayerReconnect, { reconnectToken: token });
+      } else {
+        if (graceTimerRef.current) clearTimeout(graceTimerRef.current);
+        wasReconnectingRef.current = false;
+        setConnectionStatus('connected');
       }
     };
     listeners.on('connect', reconnectWithToken);

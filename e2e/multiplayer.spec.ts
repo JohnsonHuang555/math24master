@@ -492,3 +492,31 @@ test('多人 Socket 僅在多人路由連線，SPA 回首頁後關閉且可重�
   expect(sockets.length).toBeGreaterThan(previousCount);
   await page.context().close();
 });
+
+test('idle lobby disconnects and resumes quick match', async ({ browser }) => {
+  const page = await openPlayer(browser, 'IdleLobby');
+  try {
+    await page.clock.install();
+    const sockets: import('@playwright/test').WebSocket[] = [];
+    const activeCount = () => sockets.filter(ws => !ws.isClosed()).length;
+    page.on('websocket', ws => {
+      if (ws.url().includes('/socket.io/')) sockets.push(ws);
+    });
+    await page.goto('/multiple-play');
+    await expect(
+      page.getByRole('button', { name: '修改暱稱：IdleLobby' }),
+    ).toBeVisible();
+    await expect.poll(activeCount).toBe(1);
+
+    await page.clock.fastForward(5 * 60_000 + 1000);
+    await expect.poll(activeCount).toBe(0);
+
+    const previousCount = sockets.length;
+    await page.getByRole('button', { name: '快速開始' }).click();
+    await page.waitForURL(/\/multiple-play\/[^/]+$/);
+    await expect.poll(activeCount).toBe(1);
+    expect(sockets.length).toBeGreaterThan(previousCount);
+  } finally {
+    await page.context().close();
+  }
+});
