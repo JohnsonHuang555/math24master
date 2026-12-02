@@ -1362,5 +1362,112 @@
     "button": "Support Math24 Master",
     "title": "Enjoying Math24 Master?",
     "description": "Your support helps keep the game free and makes future updates possible."
+  },
+  "AchievementsV2": {
+    "title": "Achievement Gallery",
+    "unlockedCount": "{unlocked} / {total}",
+    "progressLabel": "Collection progress",
+    "nextGoal": "Next milestone",
+    "nextTier": "Next tier",
+    "tieredTitle": "Tiered badges",
+    "individualTitle": "Individual badges",
+    "tierProgress": "Tier progress",
+    "seriesComplete": "All tiers completed",
+    "previouslyUnlocked": "Previously unlocked",
+    "legacyDescription": "Achievements from older versions are preserved here and do not count toward the new collection.",
+    "noLegacy": "No legacy achievements yet.",
+    "loading": "Loading your collection...",
+    "unavailable": "Your local achievement data could not be loaded. Nothing has been deleted. Check browser storage permissions and try again.",
+    "categories": {
+      "all": "All",
+      "beginner": "Getting started",
+      "skill": "Skills",
+      "dedication": "Dedication",
+      "mastery": "Mastery",
+      "special": "Special",
+      "legacy": "Legacy"
+    },
+    "tiers": {
+      "bronze": "Bronze",
+      "silver": "Silver",
+      "gold": "Gold",
+      "diamond": "Diamond"
+    },
+    "series": {
+      "puzzle_master": {
+        "name": "Puzzle Master",
+        "description": "Solve 24-point puzzles over time"
+      },
+      "daily_challenger": {
+        "name": "Daily Challenger",
+        "description": "Complete challenges on distinct days"
+      },
+      "persistent_player": {
+        "name": "Staying Power",
+        "description": "Your longest Daily Challenge streak"
+      },
+      "mental_math_master": {
+        "name": "Mental Math Master",
+        "description": "Finish Quick Math games"
+      }
+    },
+    "badges": {
+      "first_win": {
+        "name": "First Solve",
+        "description": "Solve your first 24-point puzzle"
+      },
+      "daily_done": {
+        "name": "Daily Star",
+        "description": "Finish your first Daily Challenge"
+      },
+      "challenge_first": {
+        "name": "Challenge Accepted",
+        "description": "Solve at least one Challenge Mode puzzle"
+      },
+      "first_classic": {
+        "name": "Classic Player",
+        "description": "Finish your first Classic game"
+      },
+      "first_quick_math": {
+        "name": "Mental Math Rookie",
+        "description": "Finish your first Quick Math game"
+      },
+      "first_match": {
+        "name": "Matching Rookie",
+        "description": "Finish your first Match game"
+      },
+      "speed_win": {
+        "name": "Lightning Solve",
+        "description": "Solve a 24-point puzzle in 10 seconds"
+      },
+      "all_ops": {
+        "name": "Operator Master",
+        "description": "Use three different operators in one solution"
+      },
+      "all_multiply": {
+        "name": "Multiplication Expert",
+        "description": "Use three multiplication signs in one solution"
+      },
+      "no_skip": {
+        "name": "Precision Player",
+        "description": "Finish a Classic game without skipping"
+      },
+      "challenge_stage_10": {
+        "name": "Ten in a Row",
+        "description": "Solve ten puzzles in a Challenge run"
+      },
+      "consecutive_5": {
+        "name": "Steady Solver",
+        "description": "Solve five puzzles consecutively"
+      },
+      "quick_math_advanced": {
+        "name": "Advanced Thinker",
+        "description": "Finish Advanced Quick Math for the first time"
+      },
+      "multi_mode_3": {
+        "name": "Versatile Player",
+        "description": "Complete at least three game modes"
+      }
+    }
   }
 }
