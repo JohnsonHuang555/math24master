@@ -56,8 +56,8 @@ import {
 import {
   emitBuzzerGameOver,
   emitGameOver,
-  emitJoinRoomSuccess as emitJoinRoomSuccessToPlayers,
   emitJoinRoomSuccessTo,
+  emitJoinRoomSuccess as emitJoinRoomSuccessToPlayers,
   emitPlayerReconnectSuccess,
   emitRoomList,
   emitRoomUpdate as emitRoomUpdateToPlayers,
