@@ -70,7 +70,9 @@ test.describe('Achievements V2 collection release validation', () => {
     expect(initial.dailyDays).toBe(3);
     await page.keyboard.press('Escape');
     await openGallery(page);
-    expect(await page.evaluate(() => localStorage.getItem('achievements-v3'))).toBe(initial.raw);
+    expect(
+      await page.evaluate(() => localStorage.getItem('achievements-v3')),
+    ).toBe(initial.raw);
     await dialog.getByRole('tab', { name: '歷史典藏' }).click();
     await expect(dialog.getByText('傳奇玩家')).toBeVisible();
     await expect(dialog.getByText('關卡初體驗')).toBeVisible();
@@ -97,7 +99,9 @@ test.describe('Achievements V2 collection release validation', () => {
     await second.close();
   });
 
-  test('the gallery remains usable on a narrow mobile viewport', async ({ page }) => {
+  test('the gallery remains usable on a narrow mobile viewport', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 375, height: 720 });
     await page.goto('/');
     const dialog = await openGallery(page);
@@ -110,7 +114,10 @@ test.describe('Achievements V2 collection release validation', () => {
 
   test('English players see an English gallery', async ({ page }) => {
     await page.goto('/en');
-    await page.getByRole('button', { name: 'Achievements', exact: true }).first().click();
+    await page
+      .getByRole('button', { name: 'Achievements', exact: true })
+      .first()
+      .click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText('Achievement Gallery')).toBeVisible();
     await expect(dialog.getByText('Collection progress')).toBeVisible();
@@ -118,7 +125,9 @@ test.describe('Achievements V2 collection release validation', () => {
     await expect(dialog.getByText('Lightning Solve')).toBeVisible();
   });
 
-  test('Web Locks unavailable shows a safe error instead of corrupting legacy data', async ({ page }) => {
+  test('Web Locks unavailable shows a safe error instead of corrupting legacy data', async ({
+    page,
+  }) => {
     await page.addInitScript(oldSave => {
       Object.defineProperty(navigator, 'locks', {
         configurable: true,
@@ -129,7 +138,11 @@ test.describe('Achievements V2 collection release validation', () => {
     await page.goto('/');
     const dialog = await openGallery(page);
     await expect(dialog.getByText(/無法讀取本機成就資料/)).toBeVisible();
-    expect(await page.evaluate(() => localStorage.getItem('achievements-v3'))).toBeNull();
-    expect(await page.evaluate(() => localStorage.getItem('achievements-v2'))).toBe(OLD_SAVE);
+    expect(
+      await page.evaluate(() => localStorage.getItem('achievements-v3')),
+    ).toBeNull();
+    expect(
+      await page.evaluate(() => localStorage.getItem('achievements-v2')),
+    ).toBe(OLD_SAVE);
   });
 });
