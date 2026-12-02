@@ -1,200 +1,482 @@
 'use client';
 
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { Award, Lock } from 'lucide-react';
-import { useFormatter, useTranslations } from 'next-intl';
-import { cn } from '@/lib/utils';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  AchievementCategory,
-  VISIBLE_ACHIEVEMENTS,
-  useAchievementStore,
-} from '@/stores/achievement-store';
-import { Button } from '../ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../ui/dialog';
+  Award,
+  BookOpen,
+  Check,
+  Lock,
+  Medal,
+  Sparkles,
+  Target,
+  Trophy,
+} from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  ACHIEVEMENT_CATEGORIES,
+  type AchievementCategory,
+  COLLECTION_ACHIEVEMENTS,
+  LEGACY_ACHIEVEMENT_IDS,
+  SERIES,
+  SINGLE_ACHIEVEMENTS,
+  type SeriesId,
+  TIERS,
+} from '@/lib/achievements/definitions';
+import {
+  type AchievementSaveV3,
+  collectionUnlockedCount,
+} from '@/lib/achievements/engine';
+import { ensureAchievementCollectionReady } from '@/lib/achievements/record';
+import {
+  ACHIEVEMENTS_V3_KEY,
+  isAchievementSaveV3,
+} from '@/lib/achievements/storage';
+import { cn } from '@/lib/utils';
 
 type AchievementModalProps = {
   isOpen: boolean;
   onClose: () => void;
 };
 
-const TABS: (AchievementCategory | 'all')[] = [
-  'all',
-  'beginner',
-  'advanced',
-  'challenge',
-];
+type CollectionTab = 'all' | AchievementCategory | 'legacy';
+
+const TABS: CollectionTab[] = ['all', ...ACHIEVEMENT_CATEGORIES, 'legacy'];
+const LEGACY_ONLY = LEGACY_ACHIEVEMENT_IDS.filter(
+  id => !COLLECTION_ACHIEVEMENTS.some(item => item.id === id),
+);
+
+function useCollectionSave(isOpen: boolean) {
+  const [save, setSave] = useState<AchievementSaveV3 | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    const refresh = () => {
+      try {
+        const raw = localStorage.getItem(ACHIEVEMENTS_V3_KEY);
+        const parsed: unknown = raw ? JSON.parse(raw) : null;
+        if (!active) return;
+        if (isAchievementSaveV3(parsed)) {
+          setSave(parsed);
+          setUnavailable(false);
+        } else {
+          setSave(null);
+        }
+      } catch {
+        if (!active) return;
+        setSave(null);
+        setUnavailable(true);
+      }
+    };
+    const initialize = async () => {
+      const ready = await ensureAchievementCollectionReady();
+      if (!active) return;
+      if (!ready) {
+        setUnavailable(true);
+        return;
+      }
+      refresh();
+    };
+    void initialize();
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === ACHIEVEMENTS_V3_KEY || event.key === null) refresh();
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('math24:achievements-updated', refresh);
+    return () => {
+      active = false;
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('math24:achievements-updated', refresh);
+    };
+  }, [isOpen]);
+
+  return { save, unavailable };
+}
+
+function ProgressTrack({
+  current,
+  target,
+}: {
+  current: number;
+  target: number;
+}) {
+  const percentage = Math.min(100, Math.round((current / target) * 100));
+  return (
+    <div
+      className="h-2 overflow-hidden rounded-full bg-sunken"
+      role="progressbar"
+      aria-valuemin={0}
+      aria-valuemax={target}
+      aria-valuenow={Math.min(current, target)}
+    >
+      <div
+        className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none"
+        style={{ width: `${percentage}%` }}
+      />
+    </div>
+  );
+}
 
 export function AchievementModal({ isOpen, onClose }: AchievementModalProps) {
-  const t = useTranslations('Achievements');
+  const t = useTranslations('AchievementsV2');
+  const tOld = useTranslations('Achievements');
   const tCommon = useTranslations('Common');
   const format = useFormatter();
-  const {
-    unlockedIds,
-    unlockDates,
-    totalPlays,
-    consecutiveWins,
-    totalScore,
-    challengeBestStage,
-    dailyStreak,
-  } = useAchievementStore();
+  const { save, unavailable } = useCollectionSave(isOpen);
+  const [activeTab, setActiveTab] = useState<CollectionTab>('all');
 
-  const unlockedValidCount = unlockedIds.filter(id =>
-    VISIBLE_ACHIEVEMENTS.some(a => a.id === id),
-  ).length;
-  const [activeTab, setActiveTab] = useState<AchievementCategory | 'all'>(
-    'all',
+  const unlockedCount = save ? collectionUnlockedCount(save) : 0;
+  const total = COLLECTION_ACHIEVEMENTS.length;
+  const progress = Math.round((unlockedCount / total) * 100);
+  const filteredSingles = SINGLE_ACHIEVEMENTS.filter(
+    badge => activeTab === 'all' || badge.category === activeTab,
   );
+  const filteredSeries = (Object.keys(SERIES) as SeriesId[]).filter(
+    id => activeTab === 'all' || SERIES[id].category === activeTab,
+  );
+  const nextGoal = useMemo(() => {
+    if (!save) return null;
+    const remaining = COLLECTION_ACHIEVEMENTS.filter(
+      item => item.progressTarget && save.unlockedAt[item.id] === undefined,
+    ).map(item => ({
+      item,
+      current: Math.min(
+        save.counters[SERIES[item.seriesId!].counter],
+        item.progressTarget!,
+      ),
+    }));
+    return (
+      remaining.sort(
+        (a, b) =>
+          b.current / b.item.progressTarget! -
+          a.current / a.item.progressTarget!,
+      )[0] ?? null
+    );
+  }, [save]);
 
-  const progressValues: Record<string, number> = {
-    totalPlays,
-    consecutiveWins,
-    totalScore,
-    challengeBestStage,
-    dailyStreak,
-  };
-
-  const filtered =
-    activeTab === 'all'
-      ? VISIBLE_ACHIEVEMENTS
-      : VISIBLE_ACHIEVEMENTS.filter(a => a.category === activeTab);
+  const unlockedDate = (value: number | null | undefined) =>
+    value && value > 0
+      ? format.dateTime(new Date(value), {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+        })
+      : t('previouslyUnlocked');
 
   return (
-    <Dialog open={isOpen} onOpenChange={v => !v && onClose()}>
-      <DialogContent sheet className="sm:max-w-md">
+    <Dialog open={isOpen} onOpenChange={open => !open && onClose()}>
+      <DialogContent sheet className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <Award className="h-5 w-5 text-yellow-400" />
-              {t('title')}
-            </div>
-            <span className="text-sm font-normal text-muted-foreground">
-              {t('unlockedCount', {
-                unlocked: unlockedValidCount,
-                total: VISIBLE_ACHIEVEMENTS.length,
-              })}
-            </span>
+          <DialogTitle className="flex items-center gap-2">
+            <Trophy aria-hidden="true" className="h-5 w-5 text-primary" />
+            {t('title')}
           </DialogTitle>
         </DialogHeader>
 
-        {/* 分類 Tabs */}
-        <div className="flex gap-1 rounded-lg bg-muted p-1">
-          {TABS.map(tab => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={cn(
-                'flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors',
-                activeTab === tab
-                  ? 'bg-background text-foreground shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
+        <div className="flex max-h-[75dvh] flex-col gap-4 overflow-y-auto pr-1">
+          {unavailable ? (
+            <p
+              role="status"
+              className="rounded-xl bg-sunken p-4 text-sm text-ink-2"
             >
-              {t(`tabs.${tab}`)}
-            </button>
-          ))}
-        </div>
-
-        {/* 成就列表 */}
-        <div className="flex max-h-[380px] flex-col gap-2 overflow-y-auto py-1 pr-1">
-          {filtered.map(achievement => {
-            const isUnlocked = unlockedIds.includes(achievement.id);
-            const unlockTs = unlockDates[achievement.id];
-            const hasProgress =
-              !isUnlocked &&
-              achievement.progressKey !== undefined &&
-              achievement.progressTarget !== undefined;
-            const progress = achievement.progressKey
-              ? Math.min(
-                  progressValues[achievement.progressKey] ?? 0,
-                  achievement.progressTarget!,
-                )
-              : 0;
-            const pct = achievement.progressTarget
-              ? Math.round((progress / achievement.progressTarget) * 100)
-              : 0;
-
-            return (
-              <motion.div
-                key={achievement.id}
-                animate={isUnlocked ? { scale: [1, 1.03, 1] } : { scale: 1 }}
-                transition={{ duration: 0.3 }}
-                className={cn(
-                  'rounded-lg border p-3 transition-colors',
-                  isUnlocked
-                    ? 'border-yellow-300 bg-yellow-50 dark:border-yellow-700 dark:bg-yellow-950/30'
-                    : 'border-transparent bg-muted/50 opacity-70',
-                )}
+              {t('unavailable')}
+            </p>
+          ) : !save ? (
+            <p
+              role="status"
+              className="rounded-xl bg-sunken p-4 text-sm text-ink-2"
+            >
+              {t('loading')}
+            </p>
+          ) : (
+            <>
+              <section
+                className="space-y-3 rounded-xl border border-line bg-surface p-4"
+                aria-label={t('progressLabel')}
               >
-                <div className="flex items-start gap-3">
-                  <div
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-semibold text-ink-2">
+                      {t('progressLabel')}
+                    </p>
+                    <p className="font-display text-2xl font-extrabold text-ink">
+                      {t('unlockedCount', { unlocked: unlockedCount, total })}
+                    </p>
+                  </div>
+                  <span className="rounded-lg bg-sunken px-3 py-2 font-display font-bold text-primary">
+                    {progress}%
+                  </span>
+                </div>
+                <ProgressTrack current={unlockedCount} target={total} />
+                {nextGoal && (
+                  <div className="rounded-lg bg-sunken p-3">
+                    <div className="mb-1 flex items-center gap-2 text-xs font-semibold text-ink">
+                      <Target aria-hidden="true" className="h-4 w-4" />
+                      {t('nextGoal')}
+                    </div>
+                    <div className="flex justify-between gap-2 text-sm text-ink-2">
+                      <span>
+                        {t(`series.${nextGoal.item.seriesId!}.name`)} ·{' '}
+                        {t(`tiers.${nextGoal.item.tier!}`)}
+                      </span>
+                      <span className="shrink-0 tabular-nums">
+                        {nextGoal.current} / {nextGoal.item.progressTarget}
+                      </span>
+                    </div>
+                    <div className="mt-2">
+                      <ProgressTrack
+                        current={nextGoal.current}
+                        target={nextGoal.item.progressTarget!}
+                      />
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <div
+                className="flex gap-1 overflow-x-auto rounded-lg bg-sunken p-1"
+                role="tablist"
+                aria-label={t('categoriesLabel')}
+              >
+                {TABS.map(tab => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab}
+                    onClick={() => setActiveTab(tab)}
                     className={cn(
-                      'mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full',
-                      isUnlocked
-                        ? 'bg-yellow-100 text-yellow-600 dark:bg-yellow-900 dark:text-yellow-300'
-                        : 'bg-muted text-muted-foreground',
+                      'min-h-10 shrink-0 rounded-md px-3 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-primary',
+                      activeTab === tab
+                        ? 'bg-surface text-ink shadow-sm'
+                        : 'text-ink-2 hover:text-ink',
                     )}
                   >
-                    {isUnlocked ? (
-                      <Award className="h-4 w-4" />
-                    ) : (
-                      <Lock className="h-4 w-4" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span
-                        className={cn(
-                          'text-sm font-medium',
-                          !isUnlocked && 'text-muted-foreground',
-                        )}
+                    {t(`categories.${tab}`)}
+                  </button>
+                ))}
+              </div>
+
+              {activeTab === 'legacy' ? (
+                <section className="space-y-2">
+                  <p className="text-sm text-ink-2">{t('legacyDescription')}</p>
+                  {LEGACY_ONLY.map(id => {
+                    const timestamp = save.legacyUnlockedAt[id];
+                    if (timestamp === undefined) return null;
+                    return (
+                      <div
+                        key={id}
+                        className="flex items-center gap-3 rounded-xl border border-line p-3"
                       >
-                        {t(`items.${achievement.id}.name`)}
-                      </span>
-                      {isUnlocked && unlockTs && (
-                        <span className="shrink-0 text-xs text-muted-foreground">
-                          {format.dateTime(new Date(unlockTs), {
-                            year: 'numeric',
-                            month: 'numeric',
-                            day: 'numeric',
-                          })}
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-xs text-muted-foreground">
-                      {t(`items.${achievement.id}.description`)}
-                    </span>
-                    {/* 進度條 */}
-                    {(hasProgress ||
-                      (isUnlocked && achievement.progressTarget)) && (
-                      <div className="mt-2">
-                        <div className="mb-1 flex justify-between text-xs text-muted-foreground">
-                          <span>
-                            {isUnlocked ? achievement.progressTarget : progress}{' '}
-                            / {achievement.progressTarget}
-                          </span>
-                          <span>{isUnlocked ? 100 : pct}%</span>
-                        </div>
-                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                          <motion.div
-                            className={cn(
-                              'h-full rounded-full',
-                              isUnlocked ? 'bg-yellow-400' : 'bg-primary',
-                            )}
-                            initial={{ width: 0 }}
-                            animate={{
-                              width: `${isUnlocked ? 100 : pct}%`,
-                            }}
-                            transition={{ duration: 0.5, ease: 'easeOut' }}
-                          />
+                        <BookOpen
+                          aria-hidden="true"
+                          className="h-5 w-5 text-primary"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-bold">
+                            {tOld(`items.${id}.name`)}
+                          </p>
+                          <p className="text-xs text-ink-2">
+                            {unlockedDate(timestamp)}
+                          </p>
                         </div>
                       </div>
-                    )}
-                  </div>
-                </div>
-              </motion.div>
-            );
-          })}
+                    );
+                  })}
+                  {LEGACY_ONLY.every(
+                    id => save.legacyUnlockedAt[id] === undefined,
+                  ) && <p className="text-sm text-ink-2">{t('noLegacy')}</p>}
+                </section>
+              ) : (
+                <>
+                  {filteredSeries.length > 0 && (
+                    <section className="space-y-2">
+                      <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+                        <Medal
+                          aria-hidden="true"
+                          className="h-4 w-4 text-primary"
+                        />
+                        {t('tieredTitle')}
+                      </h3>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {filteredSeries.map(id => {
+                          const series = SERIES[id];
+                          const current = save.counters[series.counter];
+                          const earned = TIERS.filter(
+                            tier =>
+                              save.unlockedAt[`${id}_${tier}`] !== undefined,
+                          );
+                          const nextIndex = earned.length;
+                          const nextTarget = series.targets[nextIndex];
+                          return (
+                            <div
+                              key={id}
+                              className="space-y-2 rounded-xl border border-line bg-surface p-3"
+                            >
+                              <div className="flex items-center gap-2">
+                                <Award
+                                  aria-hidden="true"
+                                  className="h-5 w-5 text-primary"
+                                />
+                                <div className="min-w-0">
+                                  <p className="text-sm font-bold text-ink">
+                                    {t(`series.${id}.name`)}
+                                  </p>
+                                  <p className="text-xs text-ink-2">
+                                    {t(`series.${id}.description`)}
+                                  </p>
+                                </div>
+                              </div>
+                              <div
+                                className="grid grid-cols-4 gap-1"
+                                aria-label={t('tierProgress')}
+                              >
+                                {TIERS.map(tier => {
+                                  const achieved =
+                                    save.unlockedAt[`${id}_${tier}`] !==
+                                    undefined;
+                                  return (
+                                    <div
+                                      key={tier}
+                                      className={cn(
+                                        'flex flex-col items-center gap-1 rounded-md p-1.5',
+                                        achieved
+                                          ? 'bg-primary/10 text-primary'
+                                          : 'bg-sunken text-ink-2',
+                                      )}
+                                      title={
+                                        achieved
+                                          ? unlockedDate(
+                                              save.unlockedAt[`${id}_${tier}`],
+                                            )
+                                          : undefined
+                                      }
+                                    >
+                                      {achieved ? (
+                                        <Medal
+                                          aria-hidden="true"
+                                          className="h-5 w-5"
+                                        />
+                                      ) : (
+                                        <Lock
+                                          aria-hidden="true"
+                                          className="h-5 w-5"
+                                        />
+                                      )}
+                                      <span className="text-[10px] font-semibold">
+                                        {t(`tiers.${tier}`)}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              {nextTarget !== undefined ? (
+                                <>
+                                  <div className="flex justify-between text-xs text-ink-2">
+                                    <span>{t('nextTier')}</span>
+                                    <span className="tabular-nums">
+                                      {current} / {nextTarget}
+                                    </span>
+                                  </div>
+                                  <ProgressTrack
+                                    current={current}
+                                    target={nextTarget}
+                                  />
+                                </>
+                              ) : (
+                                <p className="flex items-center gap-1 text-xs font-bold text-primary">
+                                  <Check
+                                    aria-hidden="true"
+                                    className="h-4 w-4"
+                                  />
+                                  {t('seriesComplete')}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+
+                  {filteredSingles.length > 0 && (
+                    <section className="space-y-2">
+                      <h3 className="flex items-center gap-2 text-sm font-bold text-ink">
+                        <Sparkles
+                          aria-hidden="true"
+                          className="h-4 w-4 text-primary"
+                        />
+                        {t('individualTitle')}
+                      </h3>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {filteredSingles.map(item => {
+                          const timestamp = save.unlockedAt[item.id];
+                          const achieved = timestamp !== undefined;
+                          return (
+                            <div
+                              key={item.id}
+                              className={cn(
+                                'flex gap-3 rounded-xl border p-3',
+                                achieved
+                                  ? 'border-primary/30 bg-primary/5'
+                                  : 'border-line bg-sunken/50',
+                              )}
+                            >
+                              <div
+                                className={cn(
+                                  'flex h-10 w-10 shrink-0 items-center justify-center rounded-full',
+                                  achieved
+                                    ? 'bg-primary/10 text-primary'
+                                    : 'bg-sunken text-ink-2',
+                                )}
+                              >
+                                {achieved ? (
+                                  <Award
+                                    aria-hidden="true"
+                                    className="h-5 w-5"
+                                  />
+                                ) : (
+                                  <Lock
+                                    aria-hidden="true"
+                                    className="h-5 w-5"
+                                  />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-ink">
+                                  {t(`badges.${item.id}.name`)}
+                                </p>
+                                <p className="text-xs text-ink-2">
+                                  {t(`badges.${item.id}.description`)}
+                                </p>
+                                {achieved && (
+                                  <p className="mt-1 flex items-center gap-1 text-xs text-primary">
+                                    <Check
+                                      aria-hidden="true"
+                                      className="h-3 w-3"
+                                    />
+                                    {unlockedDate(timestamp)}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+                </>
+              )}
+            </>
+          )}
         </div>
 
         <Button variant="outline" onClick={onClose}>
