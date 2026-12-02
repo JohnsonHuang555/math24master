@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Award, BookOpen, Check, Flame, Lock, Medal, Sparkles, Target, Trophy } from 'lucide-react';
+import { Award, BookOpen, Check, Lock, Medal, Sparkles, Target, Trophy } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import {
   ACHIEVEMENT_CATEGORIES,
