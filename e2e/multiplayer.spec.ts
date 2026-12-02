@@ -507,15 +507,21 @@ test('大廳閒置五分鐘停止 Socket，玩家操作後可快速配對', asyn
     await expect(
       page.getByRole('button', { name: '修改暱稱：IdleLobby' }),
     ).toBeVisible();
-    await expect.poll(() => sockets.filter(ws => !ws.isClosed()).length).toBe(1);
+    await expect
+      .poll(() => sockets.filter(ws => !ws.isClosed()).length)
+      .toBe(1);
 
     await page.clock.fastForward(5 * 60_000 + 1000);
-    await expect.poll(() => sockets.filter(ws => !ws.isClosed()).length).toBe(0);
+    await expect
+      .poll(() => sockets.filter(ws => !ws.isClosed()).length)
+      .toBe(0);
 
     const previousCount = sockets.length;
     await page.getByRole('button', { name: '快速開始' }).click();
     await page.waitForURL(/\/multiple-play\/[^/]+$/);
-    await expect.poll(() => sockets.filter(ws => !ws.isClosed()).length).toBe(1);
+    await expect
+      .poll(() => sockets.filter(ws => !ws.isClosed()).length)
+      .toBe(1);
     expect(sockets.length).toBeGreaterThan(previousCount);
   } finally {
     await page.context().close();
