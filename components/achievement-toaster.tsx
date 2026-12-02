@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { COLLECTION_ACHIEVEMENTS } from '@/lib/achievements/definitions';
+import { COLLECTION_ACHIEVEMENTS, SINGLE_ACHIEVEMENTS } from '@/lib/achievements/definitions';
 import { useAchievementStore } from '@/stores/achievement-store';
 
 /** 成就首次解鎖時跳出通知。掛在 root layout，全站共用 */
@@ -39,16 +39,17 @@ export function AchievementToaster() {
       for (const id of ids) {
         const item = COLLECTION_ACHIEVEMENTS.find(a => a.id === id);
         if (!item) continue;
-        const name =
-          item.seriesId && item.tier
-            ? `${tCollection(`series.${item.seriesId}.name`)} · ${tCollection(`tiers.${item.tier}`)}`
-            : tCollection(`badges.${item.id}.name`);
+        const standalone = SINGLE_ACHIEVEMENTS.find(badge => badge.id === id);
+        const name = item.seriesId && item.tier
+          ? `${tCollection(`series.${item.seriesId}.name`)} · ${tCollection(`tiers.${item.tier}`)}`
+          : standalone ? tCollection(`badges.${standalone.id}.name`) : null;
+        if (!name) continue;
         toast.success(
           t('unlockedToast', {
             name,
             description: item.seriesId
               ? tCollection(`series.${item.seriesId}.description`)
-              : tCollection(`badges.${item.id}.description`),
+              : standalone ? tCollection(`badges.${standalone.id}.description`) : '',
           }),
           { duration: 4000 },
         );
