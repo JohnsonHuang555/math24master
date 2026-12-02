@@ -26,9 +26,7 @@ describe('achievement collection definitions', () => {
   it('defines ascending tier thresholds', () => {
     Object.values(SERIES).forEach(series => {
       expect(series.targets).toHaveLength(4);
-      expect([...series.targets].sort((a, b) => a - b)).toEqual(
-        series.targets,
-      );
+      expect([...series.targets].sort((a, b) => a - b)).toEqual(series.targets);
     });
   });
 });
@@ -36,19 +34,19 @@ describe('achievement collection definitions', () => {
 describe('pure achievement engine', () => {
   it('unlocks puzzle badges and never mutates previous state', () => {
     const original = createEmptyAchievementSave();
-    const result = applyAchievementEvent(original, {
-      type: 'puzzle_solved',
-      eventId: 'classic:1:answer:1',
-      mode: 'classic',
-      elapsedMs: 9500,
-      operators: ['+', '*', '/'],
-    }, 12345);
+    const result = applyAchievementEvent(
+      original,
+      {
+        type: 'puzzle_solved',
+        eventId: 'classic:1:answer:1',
+        mode: 'classic',
+        elapsedMs: 9500,
+        operators: ['+', '*', '/'],
+      },
+      12345,
+    );
     expect(result.accepted).toBe(true);
-    expect(result.newlyUnlocked).toEqual([
-      'first_win',
-      'speed_win',
-      'all_ops',
-    ]);
+    expect(result.newlyUnlocked).toEqual(['first_win', 'speed_win', 'all_ops']);
     expect(result.state.counters.solvedPuzzles).toBe(1);
     expect(original.counters.solvedPuzzles).toBe(0);
     expect(result.state.unlockedAt.first_win).toBe(12345);
@@ -80,14 +78,20 @@ describe('pure achievement engine', () => {
     let state = createEmptyAchievementSave();
     for (let i = 0; i < 4; i++) {
       state = applyAchievementEvent(state, {
-        type: 'puzzle_solved', eventId: `s${i}`, mode: 'classic',
+        type: 'puzzle_solved',
+        eventId: `s${i}`,
+        mode: 'classic',
       }).state;
     }
     state = applyAchievementEvent(state, {
-      type: 'puzzle_failed', eventId: 'f1', mode: 'classic',
+      type: 'puzzle_failed',
+      eventId: 'f1',
+      mode: 'classic',
     }).state;
     state = applyAchievementEvent(state, {
-      type: 'puzzle_solved', eventId: 's5', mode: 'classic',
+      type: 'puzzle_solved',
+      eventId: 's5',
+      mode: 'classic',
     }).state;
     expect(state.counters.consecutiveSolved).toBe(1);
     expect(state.unlockedAt.consecutive_5).toBeUndefined();
@@ -96,10 +100,16 @@ describe('pure achievement engine', () => {
   it('does not grant speed badge without a finite nonnegative duration', () => {
     let state = createEmptyAchievementSave();
     state = applyAchievementEvent(state, {
-      type: 'puzzle_solved', eventId: 'a', mode: 'classic', elapsedMs: -1,
+      type: 'puzzle_solved',
+      eventId: 'a',
+      mode: 'classic',
+      elapsedMs: -1,
     }).state;
     state = applyAchievementEvent(state, {
-      type: 'puzzle_solved', eventId: 'b', mode: 'classic', elapsedMs: NaN,
+      type: 'puzzle_solved',
+      eventId: 'b',
+      mode: 'classic',
+      elapsedMs: NaN,
     }).state;
     expect(state.unlockedAt.speed_win).toBeUndefined();
   });
@@ -112,7 +122,9 @@ describe('pure achievement engine', () => {
       date: '2026-12-01',
     }).state;
     const duplicate = applyAchievementEvent(state, {
-      type: 'daily_completed', eventId: 'different-id', date: '2026-12-01',
+      type: 'daily_completed',
+      eventId: 'different-id',
+      date: '2026-12-01',
     });
     expect(duplicate.accepted).toBe(false);
     expect(state.counters.dailyCompletedDays).toBe(1);
@@ -122,7 +134,9 @@ describe('pure achievement engine', () => {
     let state = createEmptyAchievementSave();
     for (const date of ['2026-12-31', '2027-01-01', '2027-01-02']) {
       state = applyAchievementEvent(state, {
-        type: 'daily_completed', eventId: `daily:${date}`, date,
+        type: 'daily_completed',
+        eventId: `daily:${date}`,
+        date,
       }).state;
     }
     expect(state.counters.bestDailyStreak).toBe(3);
@@ -132,18 +146,28 @@ describe('pure achievement engine', () => {
 
   it('rejects invalid calendar dates and negative challenge stages', () => {
     const state = createEmptyAchievementSave();
-    expect(applyAchievementEvent(state, {
-      type: 'daily_completed', eventId: 'bad', date: '2026-02-30',
-    }).accepted).toBe(false);
-    expect(applyAchievementEvent(state, {
-      type: 'challenge_result', eventId: 'bad', bestStage: -1,
-    }).accepted).toBe(false);
+    expect(
+      applyAchievementEvent(state, {
+        type: 'daily_completed',
+        eventId: 'bad',
+        date: '2026-02-30',
+      }).accepted,
+    ).toBe(false);
+    expect(
+      applyAchievementEvent(state, {
+        type: 'challenge_result',
+        eventId: 'bad',
+        bestStage: -1,
+      }).accepted,
+    ).toBe(false);
   });
 
   it('records completed modes once and counts basic and advanced quick math', () => {
     let state = createEmptyAchievementSave();
     for (const [index, mode] of [
-      'classic', 'quick_math', 'quick_math_advanced',
+      'classic',
+      'quick_math',
+      'quick_math_advanced',
     ].entries()) {
       state = applyAchievementEvent(state, {
         type: 'game_completed',
@@ -163,7 +187,9 @@ describe('pure achievement engine', () => {
     let state = createEmptyAchievementSave();
     for (let i = 0; i < MAX_PROCESSED_EVENTS + 1; i++) {
       state = applyAchievementEvent(state, {
-        type: 'puzzle_failed', eventId: `failed:${i}`, mode: 'classic',
+        type: 'puzzle_failed',
+        eventId: `failed:${i}`,
+        mode: 'classic',
       }).state;
     }
     expect(state.processedEventIds).toHaveLength(MAX_PROCESSED_EVENTS);
@@ -183,13 +209,18 @@ describe('safe legacy migration', () => {
   };
 
   it('keeps all old unlocked IDs and times without fabricating unsupported counters', () => {
-    const migrated = migrateAchievementsV2(legacy, {
-      state: { quickMathPlays: 3, quickMathAdvancedPlays: 2 },
-    }, {
-      '2026-12-01': { done: true, streak: 1, maxStreak: 1 },
-      '2026-12-02': { done: true, streak: 2, maxStreak: 2 },
-      '__migrated': true,
-    }, 9000);
+    const migrated = migrateAchievementsV2(
+      legacy,
+      {
+        state: { quickMathPlays: 3, quickMathAdvancedPlays: 2 },
+      },
+      {
+        '2026-12-01': { done: true, streak: 1, maxStreak: 1 },
+        '2026-12-02': { done: true, streak: 2, maxStreak: 2 },
+        __migrated: true,
+      },
+      9000,
+    );
     expect(migrated.unlockedAt.first_win).toBe(1001);
     expect(migrated.legacyUnlockedAt.play_100).toBeNull();
     expect(migrated.legacyUnlockedAt.normal_first).toBeNull();
@@ -201,14 +232,19 @@ describe('safe legacy migration', () => {
   });
 
   it('ignores invalid/missing data and unknown legacy IDs', () => {
-    const migrated = migrateAchievementsV2({
-      state: { unlockedIds: ['unrecognized', 'first_win'], unlockDates: {} },
-    }, {
-      state: { quickMathPlays: -10 },
-    }, {
-      '2026-02-30': { done: true },
-      '2026-12-01': { done: false },
-    }, 50);
+    const migrated = migrateAchievementsV2(
+      {
+        state: { unlockedIds: ['unrecognized', 'first_win'], unlockDates: {} },
+      },
+      {
+        state: { quickMathPlays: -10 },
+      },
+      {
+        '2026-02-30': { done: true },
+        '2026-12-01': { done: false },
+      },
+      50,
+    );
     expect(migrated.unlockedAt.first_win).toBe(0);
     expect(migrated.legacyUnlockedAt.unrecognized).toBeUndefined();
     expect(migrated.counters.dailyCompletedDays).toBe(0);
@@ -227,10 +263,13 @@ describe('safe legacy migration', () => {
     ]);
     const storage = {
       getItem: (key: string) => data.get(key) ?? null,
-      setItem: (key: string, value: string) => { data.set(key, value); },
+      setItem: (key: string, value: string) => {
+        data.set(key, value);
+      },
     };
     expect(initializeAchievementStorage(storage)).toEqual({
-      ok: false, error: 'invalid_data',
+      ok: false,
+      error: 'invalid_data',
     });
     expect(data.get(ACHIEVEMENTS_V3_KEY)).toBe('{bad-json');
     expect(data.has('achievements-v2')).toBe(true);
@@ -242,7 +281,9 @@ describe('safe legacy migration', () => {
     ]);
     const storage = {
       getItem: (key: string) => data.get(key) ?? null,
-      setItem: (key: string, value: string) => { data.set(key, value); },
+      setItem: (key: string, value: string) => {
+        data.set(key, value);
+      },
     };
     const initial = initializeAchievementStorage(storage, 123);
     expect(initial.ok).toBe(true);
@@ -261,7 +302,8 @@ describe('safe legacy migration', () => {
       },
     };
     expect(initializeAchievementStorage(storage)).toEqual({
-      ok: false, error: 'write_failed',
+      ok: false,
+      error: 'write_failed',
     });
   });
 });
