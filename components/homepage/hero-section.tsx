@@ -31,7 +31,10 @@ type HeroSectionProps = {
   onOpenAchievementModal: () => void;
 };
 
-const HeroSection = ({ onOpenStatsModal, onOpenAchievementModal }: HeroSectionProps) => {
+const HeroSection = ({
+  onOpenStatsModal,
+  onOpenAchievementModal,
+}: HeroSectionProps) => {
   const reduceMotion = useReducedMotion();
   const hardNavigate = useHardNavigate();
   const t = useTranslations('Home');
