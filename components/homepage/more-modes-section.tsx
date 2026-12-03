@@ -39,10 +39,16 @@ const MoreModesSection = () => {
   const t = useTranslations('Home.moreModes');
 
   return (
-    <section className="px-4 pb-8 md:px-10 md:pb-12" aria-labelledby="home-more-games-title">
+    <section
+      className="px-4 pb-8 md:px-10 md:pb-12"
+      aria-labelledby="home-more-games-title"
+    >
       <div className="mx-auto max-w-4xl space-y-4 lg:max-w-[1040px]">
         <div className="space-y-1.5">
-          <h2 id="home-more-games-title" className="text-xl font-extrabold text-ink md:text-2xl">
+          <h2
+            id="home-more-games-title"
+            className="text-xl font-extrabold text-ink md:text-2xl"
+          >
             {t('title')}
           </h2>
           <p className="max-w-3xl text-sm leading-relaxed text-ink-2 md:text-base">
@@ -59,9 +65,14 @@ const MoreModesSection = () => {
             >
               <div className="flex items-center justify-between gap-2">
                 <Icon aria-hidden className="h-6 w-6 text-primary-ink" />
-                <ChevronRight aria-hidden className="h-4 w-4 text-ink-2 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
+                <ChevronRight
+                  aria-hidden
+                  className="h-4 w-4 text-ink-2 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+                />
               </div>
-              <h3 className="text-base font-bold text-ink">{t(`${key}.title`)}</h3>
+              <h3 className="text-base font-bold text-ink">
+                {t(`${key}.title`)}
+              </h3>
               <p className="text-sm leading-relaxed text-ink-2">
                 {t(`${key}.description`)}
               </p>
