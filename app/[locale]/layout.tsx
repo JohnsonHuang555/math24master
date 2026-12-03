@@ -12,6 +12,7 @@ import { NextIntlClientProvider, hasLocale } from 'next-intl';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { AchievementToaster } from '@/components/achievement-toaster';
 import { GuestKeyRegistrar } from '@/components/guest-key-registrar';
+import { InstallEventListener } from '@/components/install-event-listener';
 import { PendingScoreSubmitter } from '@/components/pending-score-submitter';
 import { SessionProvider } from '@/components/session-provider';
 import { Toaster } from '@/components/ui/sonner';
@@ -20,6 +21,8 @@ import { resolveLocale } from '@/i18n/page-metadata';
 import { routing } from '@/i18n/routing';
 import { SITE_URL } from '@/i18n/seo';
 import { gaInitScript } from '@/lib/analytics-env';
+import { INSTALL_CAPTURE_SCRIPT } from '@/lib/pwa/install-capture';
+import { PWA_THEME_COLOR, manifestPath } from '@/lib/pwa/manifest';
 import { cn } from '@/lib/utils';
 import { AlertDialogStoreProvider } from '@/providers/alert-dialog-store-provider';
 import '../globals.css';
@@ -73,7 +76,7 @@ const fontBaloo = Baloo_2({
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  themeColor: '#0d9488',
+  themeColor: PWA_THEME_COLOR,
 };
 
 // 各頁的 title、description、canonical 與分享卡片由頁面自己的 generateMetadata 提供（見 i18n/seo.ts）
@@ -86,6 +89,8 @@ export async function generateMetadata({
   return {
     ...baseMetadata,
     applicationName: siteName,
+    // 安裝時用目前語系的名稱、說明與首頁（見 lib/pwa/manifest.ts）
+    manifest: manifestPath(locale),
     appleWebApp: { ...baseMetadata.appleWebApp, title: siteName },
   };
 }
@@ -100,7 +105,6 @@ const baseMetadata = {
     'max-video-preview': -1,
     googleBot: 'index, follow',
   },
-  manifest: '/manifest.json',
   icons: {
     apple: '/icons/icon-192.png',
   },
@@ -148,10 +152,15 @@ export default async function RootLayout({
         <Script id="ga4-init" strategy="beforeInteractive">
           {gaInitScript(GA_MEASUREMENT_ID)}
         </Script>
+        {/* 安裝事件可能早於 JS chunk 發出，先接住再交給 InstallEventListener（見 lib/pwa/install-capture.ts） */}
+        <Script id="pwa-install-capture" strategy="beforeInteractive">
+          {INSTALL_CAPTURE_SCRIPT}
+        </Script>
         <NextIntlClientProvider>
           <SessionProvider>
             <AlertDialogStoreProvider>{children}</AlertDialogStoreProvider>
             <PendingScoreSubmitter />
+            <InstallEventListener />
             <GuestKeyRegistrar />
           </SessionProvider>
           <AchievementToaster />

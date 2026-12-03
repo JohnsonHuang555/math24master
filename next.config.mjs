@@ -19,6 +19,13 @@ const nextConfig = {
       },
     ],
   },
+  async rewrites() {
+    return [
+      // zh-TW（預設語系）沿用原本的 /manifest.json 網址，已安裝的玩家不受影響；
+      // 內容由 app/[locale]/manifest.json/route.ts 依語系產生
+      { source: '/manifest.json', destination: '/zh-TW/manifest.json' },
+    ];
+  },
   async redirects() {
     return [
       {

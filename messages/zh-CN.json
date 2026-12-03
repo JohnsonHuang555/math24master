@@ -87,8 +87,10 @@
   "AddToHomeScreen": {
     "title": "加到主画面",
     "iosIntro": "两步就能把 24 点大师加到主画面<br></br>下次可以像 App 一样打开游戏，不用再找网址",
-    "iosStep1": "点击浏览器的<icon></icon>分享键",
+    "iosStep1": "点击 Safari 的<icon></icon>分享按钮（没看到的话，先点「⋯」）",
+    "iosStep1Other": "点击网址列或菜单里的<icon></icon>分享按钮",
     "iosStep2": "选择「加入主画面」",
+    "iosStep3": "点右上角的「添加」",
     "intro": "加到主画面后，下次可以像 App 一样打开游戏，不用再找网址",
     "install": "加到主画面",
     "gotIt": "知道了",
@@ -389,6 +391,10 @@
     },
     "room": {
       "title": "游戏进行中 - 24点大师"
+    },
+    "pwa": {
+      "shortName": "24点",
+      "description": "免费在线24点游戏，支持单人挑战、多人对战与每日挑战。"
     }
   },
   "SinglePlay": {
