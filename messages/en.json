@@ -33,7 +33,7 @@
     "multiplayer": "Multiplayer",
     "secondaryNav": "Other ways to play",
     "moreModes": {
-      "title": "More games",
+      "title": "More free online math games",
       "dailyChallenge": {
         "title": "Daily Challenge",
         "description": "3 puzzles a day · keep your streak going",
@@ -43,12 +43,17 @@
       },
       "guessNumber": {
         "title": "Guess the Number",
-        "description": "Use clue cards to deduce the secret number",
+        "description": "Follow clue cards to figure out the secret number using logic.",
         "badge": "Logic puzzle"
       },
       "quickMath": {
         "title": "Quick Math",
-        "description": "10 timed questions · test your mental math speed"
+        "description": "Race through 10 arithmetic questions and sharpen your mental math speed."
+      },
+      "intro": "Looking for a quick math or logic challenge? Alongside the 24 Game, try timed mental math and number deduction puzzles. Play instantly in your browser, with no downloads.",
+      "classic24": {
+        "title": "24 Game puzzles",
+        "description": "Use addition, subtraction, multiplication and division to make 24 in different modes."
       }
     },
     "steps": {
@@ -340,8 +345,8 @@
     "siteName": "Math24 Master",
     "breadcrumbHome": "Home",
     "home": {
-      "title": "Math24 Master - Play the 24 Game Online Free",
-      "description": "Play the 24 game online for free: use four number cards with +, −, ×, ÷ to make 24. Daily puzzles, timed challenges, mental math, multiplayer battles and a global leaderboard.",
+      "title": "Free Online Math Games | 24 Game & Mental Math - Math24 Master",
+      "description": "Play free online math games: solve the 24 Game, race through mental math questions, and guess numbers using logic clues. No downloads or sign-up required.",
       "gameDescription": "A math puzzle game where you combine four number cards with +, −, ×, ÷ to make 24, solo or against friends",
       "faq": {
         "whatQuestion": "What is the 24 game?",
