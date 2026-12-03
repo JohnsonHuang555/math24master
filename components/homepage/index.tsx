@@ -17,7 +17,11 @@ const Homepage = () => {
 
   return (
     <>
-      <AddToHomeScreenPrompt />
+      <AddToHomeScreenPrompt
+        isBlocked={
+          isOpenRuleModal || isOpenStatsModal || isOpenAchievementModal
+        }
+      />
       <RuleModal isOpen={isOpenRuleModal} onOpenChange={setIsOpenRuleModal} />
       <AchievementModal
         isOpen={isOpenAchievementModal}

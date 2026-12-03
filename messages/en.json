@@ -92,8 +92,10 @@
   "AddToHomeScreen": {
     "title": "Add to Home Screen",
     "iosIntro": "Add Math24 Master to your Home Screen in two steps<br></br>and open it like an app next time",
-    "iosStep1": "Tap the browser’s<icon></icon>Share button",
+    "iosStep1": "Tap Safari’s<icon></icon>Share button (tap “⋯” first if you don’t see it)",
+    "iosStep1Other": "Tap the<icon></icon>Share button in the address bar or menu",
     "iosStep2": "Choose “Add to Home Screen”",
+    "iosStep3": "Tap “Add” in the top-right corner",
     "intro": "Add it to your Home Screen and open the game like an app next time",
     "install": "Add to Home Screen",
     "gotIt": "Got it",
@@ -394,6 +396,10 @@
     },
     "room": {
       "title": "In game - Math24 Master"
+    },
+    "pwa": {
+      "shortName": "Math24",
+      "description": "Free online 24 game with solo modes, multiplayer battles and a daily challenge."
     }
   },
   "SinglePlay": {
