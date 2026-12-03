@@ -7,7 +7,10 @@ type Locale = 'zh-TW' | 'en' | 'zh-CN';
 
 const load = (locale: Locale) =>
   JSON.parse(
-    readFileSync(path.resolve(process.cwd(), 'messages', `${locale}.json`), 'utf8'),
+    readFileSync(
+      path.resolve(process.cwd(), 'messages', `${locale}.json`),
+      'utf8',
+    ),
   ) as {
     Home: {
       moreModes: {
@@ -18,7 +21,10 @@ const load = (locale: Locale) =>
         guessNumber: { title: string; description: string };
       };
     };
-    Metadata: { siteName: string; home: { title: string; description: string } };
+    Metadata: {
+      siteName: string;
+      home: { title: string; description: string };
+    };
   };
 
 describe('homepage math games SEO', () => {
@@ -32,7 +38,9 @@ describe('homepage math games SEO', () => {
       expect(messages.Home.moreModes.intro.length).toBeGreaterThan(20);
       for (const key of ['classic24', 'quickMath', 'guessNumber'] as const) {
         expect(messages.Home.moreModes[key].title).toBeTruthy();
-        expect(messages.Home.moreModes[key].description.length).toBeGreaterThan(10);
+        expect(messages.Home.moreModes[key].description.length).toBeGreaterThan(
+          10,
+        );
       }
       const metadata = pageMetadata({
         locale,
