@@ -1481,5 +1481,12 @@
       }
     },
     "categoriesLabel": "成就分类"
+  },
+  "Offline": {
+    "title": "目前没有网络连接",
+    "networkRequired": "多人对战与排行榜需要网络。",
+    "resume": "重新连接后就可以继续游玩。",
+    "retry": "重新尝试",
+    "retrying": "连接中…"
   }
 }
