@@ -23,9 +23,11 @@ class FakeCache {
     const url = typeof req === 'string' ? new URL(req, ORIGIN).href : req.url;
     return this.entries.get(url)?.response.clone();
   }
-  async put(req: Request, res: Response) {
-    this.entries.delete(req.url);
-    this.entries.set(req.url, { request: req, response: res });
+  async put(req: Request | string, res: Response) {
+    const request =
+      typeof req === 'string' ? new Request(new URL(req, ORIGIN)) : req;
+    this.entries.delete(request.url);
+    this.entries.set(request.url, { request, response: res });
   }
   async addAll(reqs: Request[]) {
     for (const req of reqs) {
@@ -93,18 +95,32 @@ function setup(existingCaches: string[] = []) {
     await pending;
   }
 
-  /** 送出 fetch 事件；SW 沒有接手時回傳 undefined */
+  /** 送出 fetch 事件；SW 沒有接手時回傳 undefined。會等 waitUntil 的背景工作完成 */
   async function dispatchFetch(
     request: Request,
     preloadResponse?: Response,
   ): Promise<Response | undefined> {
     let responded: Promise<Response> | undefined;
+    const background: Promise<unknown>[] = [];
     listeners.fetch({
       request,
       preloadResponse: Promise.resolve(preloadResponse),
       respondWith: (p: Promise<Response>) => (responded = p),
+      waitUntil: (p: Promise<unknown>) => background.push(p),
     });
-    return responded ? await responded : undefined;
+    const response = responded ? await responded : undefined;
+    await Promise.all(background);
+    return response;
+  }
+
+  /** 送出 message 事件，回傳 SW 透過 MessagePort 回覆的內容 */
+  function dispatchMessage(data: unknown, withPort = true) {
+    const replies: unknown[] = [];
+    listeners.message?.({
+      data,
+      ports: withPort ? [{ postMessage: (m: unknown) => replies.push(m) }] : [],
+    });
+    return replies;
   }
 
   return {
@@ -114,6 +130,7 @@ function setup(existingCaches: string[] = []) {
     selfMock,
     lifecycle,
     dispatchFetch,
+    dispatchMessage,
   };
 }
 
@@ -154,7 +171,7 @@ describe('public/sw.js', () => {
       const requested = sw.fetchMock.mock.calls.map(([r]) => r);
       expect(requested.map(r => r.url)).toEqual(OFFLINE_URLS);
       expect(requested.every(r => r.cache === 'reload')).toBe(true);
-      const cache = sw.store.get('m24-pwa-offline-v1')!;
+      const cache = sw.store.get('m24-pwa-offline-v2')!;
       expect([...cache.entries.keys()]).toEqual(OFFLINE_URLS);
     });
 
@@ -173,28 +190,52 @@ describe('public/sw.js', () => {
       expect(sw.selfMock.clients.claim).not.toHaveBeenCalled();
     });
 
-    it('頁面無法要求新版提前接手（沒有 message handler）', () => {
+    it('message 只回報版本，不提供切換版本的操作', () => {
       const sw = setup();
+      expect(sw.dispatchMessage({ type: 'GET_VERSION' })).toEqual([
+        { version: 'v2' },
+      ]);
+      // 舊的 SKIP_WAITING 或其他訊息都沒有作用
+      for (const data of [
+        { type: 'SKIP_WAITING' },
+        { type: 'OTHER' },
+        null,
+        'GET_VERSION',
+      ]) {
+        expect(sw.dispatchMessage(data)).toEqual([]);
+      }
+      expect(sw.dispatchMessage({ type: 'GET_VERSION' }, false)).toEqual([]);
+      expect(sw.selfMock.skipWaiting).not.toHaveBeenCalled();
       // 新版只會在所有舊分頁關閉後由瀏覽器啟用，避免一個分頁替其他進行中的遊戲做決定
-      expect(sw.listeners.message).toBeUndefined();
-      expect(SW_SOURCE).not.toMatch(/skipWaiting\(\)\s*;?\s*$/m);
+      expect(SW_SOURCE).not.toMatch(/skipWaiting\(/);
       expect(SW_SOURCE).not.toContain('clients.claim(');
+    });
+
+    it('安裝時離線頁抓取失敗：安裝失敗（瀏覽器保留舊版），不會存入不完整的離線頁', async () => {
+      const sw = setup();
+      sw.fetchMock.mockImplementation(async (r: Request) =>
+        r.url.includes('/en/')
+          ? new Response('err', { status: 500 })
+          : new Response('ok'),
+      );
+      await expect(sw.lifecycle('install')).rejects.toThrow();
+      expect(sw.store.get('m24-pwa-offline-v2')?.entries.size ?? 0).toBe(0);
     });
 
     it('啟用時只刪除自己舊版本的快取，不動其他快取', async () => {
       const sw = setup([
-        'm24-pwa-static-v0',
-        'm24-pwa-offline-v0',
         'm24-pwa-static-v1',
         'm24-pwa-offline-v1',
+        'm24-pwa-static-v2',
+        'm24-pwa-offline-v2',
         'next-data',
         'some-other-app-cache',
       ]);
       await sw.lifecycle('activate');
       expect([...sw.store.keys()].sort()).toEqual(
         [
-          'm24-pwa-offline-v1',
-          'm24-pwa-static-v1',
+          'm24-pwa-offline-v2',
+          'm24-pwa-static-v2',
           'next-data',
           'some-other-app-cache',
         ].sort(),
@@ -262,7 +303,7 @@ describe('public/sw.js', () => {
       expect(await second!.text()).toBe('chunk');
       expect(sw.fetchMock).toHaveBeenCalledTimes(1);
       expect(
-        sw.store.get('m24-pwa-static-v1')!.entries.has(`${ORIGIN}${asset}`),
+        sw.store.get('m24-pwa-static-v2')!.entries.has(`${ORIGIN}${asset}`),
       ).toBe(true);
     });
 
@@ -274,7 +315,7 @@ describe('public/sw.js', () => {
         return res;
       });
       await sw.dispatchFetch(req(asset));
-      expect(sw.store.get('m24-pwa-static-v1')!.entries.size).toBe(0);
+      expect(sw.store.get('m24-pwa-static-v2')!.entries.size).toBe(0);
     });
 
     it('超過 30 天重新向網路取；離線時仍可用過期的快取', async () => {
@@ -307,7 +348,7 @@ describe('public/sw.js', () => {
       for (let i = 0; i < 155; i++) {
         await sw.dispatchFetch(req(`/_next/static/chunks/${i}.js`));
       }
-      const keys = [...sw.store.get('m24-pwa-static-v1')!.entries.keys()];
+      const keys = [...sw.store.get('m24-pwa-static-v2')!.entries.keys()];
       expect(keys).toHaveLength(150);
       expect(keys[0]).toBe(`${ORIGIN}/_next/static/chunks/5.js`);
     });
@@ -326,10 +367,17 @@ describe('public/sw.js', () => {
   describe('頁面導覽', () => {
     it('有網路時回傳伺服器的頁面，不存入任何快取', async () => {
       const sw = setup();
-      sw.fetchMock.mockResolvedValue(new Response('<html>live</html>'));
+      sw.fetchMock.mockImplementation(
+        async () => new Response('<html>live</html>'),
+      );
       const res = await sw.dispatchFetch(navigation('/en/single-play'));
       expect(await res!.text()).toBe('<html>live</html>');
-      expect(sw.store.has('m24-pwa-static-v1')).toBe(false);
+      expect(sw.store.has('m24-pwa-static-v2')).toBe(false);
+      // 頁面本身沒有被存進任何快取（離線頁快取裡只有三個離線頁）
+      const offline = sw.store.get('m24-pwa-offline-v2');
+      for (const url of offline ? offline.entries.keys() : []) {
+        expect(url).toMatch(/\/offline\.html$/);
+      }
     });
 
     it('優先使用 navigation preload 的回應', async () => {
@@ -339,7 +387,9 @@ describe('public/sw.js', () => {
         new Response('preloaded'),
       );
       expect(await res!.text()).toBe('preloaded');
-      expect(sw.fetchMock).not.toHaveBeenCalled();
+      // 頁面本身沒有再向網路要一次（只有背景補抓離線頁）
+      const fetched = sw.fetchMock.mock.calls.map(([r]) => r.url);
+      expect(fetched.every(u => u.endsWith('/offline.html'))).toBe(true);
     });
 
     it.each([
@@ -357,6 +407,57 @@ describe('public/sw.js', () => {
 
       const res = await sw.dispatchFetch(navigation(url));
       expect(await res!.text()).toBe(`offline-${locale}`);
+    });
+
+    it('有網路時每天最多在背景更新一次離線頁（只改離線頁文案也能送到舊玩家）', async () => {
+      vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ['Date'] });
+      const sw = setup();
+      let text = 'old';
+      sw.fetchMock.mockImplementation(async (r: Request) => {
+        const url = new URL(r.url);
+        if (url.pathname.endsWith('/offline.html')) {
+          return new Response(`${text}-${url.pathname.split('/')[1]}`);
+        }
+        return new Response('<html>live</html>');
+      });
+      await sw.lifecycle('install');
+      const offlineFetches = () =>
+        sw.fetchMock.mock.calls.filter(([r]) => r.url.endsWith('offline.html'))
+          .length;
+      expect(offlineFetches()).toBe(3);
+
+      // 一天內：導覽不會重抓
+      text = 'new';
+      await sw.dispatchFetch(navigation('/en'));
+      expect(offlineFetches()).toBe(3);
+
+      // 超過一天：導覽成功後在背景重抓三頁
+      vi.setSystemTime(1_800_000_000_000 + DAY + 1000);
+      await sw.dispatchFetch(navigation('/en'));
+      expect(offlineFetches()).toBe(6);
+
+      sw.fetchMock.mockRejectedValue(new TypeError('offline'));
+      const res = await sw.dispatchFetch(navigation('/en/single-play'));
+      expect(await res!.text()).toBe('new-en');
+    });
+
+    it('背景更新離線頁失敗時保留舊的，不影響頁面', async () => {
+      vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ['Date'] });
+      const sw = setup();
+      offlineFetch(sw.fetchMock);
+      await sw.lifecycle('install');
+      vi.setSystemTime(1_800_000_000_000 + 2 * DAY);
+      sw.fetchMock.mockImplementation(async (r: Request) =>
+        r.url.endsWith('offline.html')
+          ? new Response('err', { status: 503 })
+          : new Response('<html>live</html>'),
+      );
+      const res = await sw.dispatchFetch(navigation('/'));
+      expect(await res!.text()).toBe('<html>live</html>');
+
+      sw.fetchMock.mockRejectedValue(new TypeError('offline'));
+      const offline = await sw.dispatchFetch(navigation('/zh-CN'));
+      expect(await offline!.text()).toBe('offline-zh-CN');
     });
 
     it('沒有離線頁可用時，維持瀏覽器原本的錯誤', async () => {

@@ -12,10 +12,14 @@
  * 直到所有使用舊版的分頁或 App 都關閉，瀏覽器才啟用新版。因此舊頁面在關閉前一直由舊版
  * 控制，它延遲載入的 chunk 仍走同一套快取規則；啟用時舊版快取也不會有頁面在使用。
  *
- * 規則說明與停用方式見 docs/pwa.md。改了這個檔案的快取行為時，要把 VERSION 加一。
+ * 版本：這個檔案只要有任何變動都要把 VERSION 加一（lib/pwa/sw-version.test.ts 會檢查）。
+ * 新版啟用時會刪掉舊版的 m24-pwa-* 快取；因為新版只在所有舊分頁關閉後才啟用，不會刪到使用中的資源。
+ * 頁面可以用 GET_VERSION 訊息詢問版本（只讀，用來顯示更新提示、避免同一版本重複提示）。
+ *
+ * 規則說明與停用方式見 docs/pwa.md。
  */
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE_PREFIX = 'm24-pwa-';
 const OFFLINE_CACHE = `${CACHE_PREFIX}offline-${VERSION}`;
 const STATIC_CACHE = `${CACHE_PREFIX}static-${VERSION}`;
@@ -24,6 +28,8 @@ const CURRENT_CACHES = [OFFLINE_CACHE, STATIC_CACHE];
 const STATIC_MAX_ENTRIES = 150;
 const STATIC_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 const CACHED_AT_HEADER = 'x-m24-sw-cached-at';
+/** 離線頁每天最多在背景更新一次：只改離線頁文案（sw.js 沒變）時，舊玩家也會拿到新版 */
+const OFFLINE_REFRESH_MS = 24 * 60 * 60 * 1000;
 
 const LOCALES = ['zh-TW', 'en', 'zh-CN'];
 const DEFAULT_LOCALE = 'zh-TW';
@@ -71,17 +77,46 @@ function localeFromPath(pathname) {
   return LOCALES.includes(first) ? first : DEFAULT_LOCALE;
 }
 
-self.addEventListener('install', event => {
-  event.waitUntil(
-    caches
-      .open(OFFLINE_CACHE)
-      // cache: 'reload'：略過 HTTP 快取，確保存到的是這次部署的離線頁
-      .then(cache =>
-        cache.addAll(
-          OFFLINE_URLS.map(url => new Request(url, { cache: 'reload' })),
-        ),
-      ),
+/** 抓三語系離線頁並存入快取（cache: 'reload'：略過 HTTP 快取，拿到目前部署的版本） */
+async function cacheOfflinePages() {
+  const cache = await caches.open(OFFLINE_CACHE);
+  const responses = await Promise.all(
+    OFFLINE_URLS.map(url => fetch(new Request(url, { cache: 'reload' }))),
   );
+  // 三頁都成功才寫入，避免只更新一部分
+  if (!responses.every(res => res.ok)) {
+    throw new Error('offline page fetch failed');
+  }
+  await Promise.all(
+    responses.map(async (res, i) =>
+      cache.put(OFFLINE_URLS[i], await stamp(res)),
+    ),
+  );
+}
+
+self.addEventListener('install', event => {
+  event.waitUntil(cacheOfflinePages());
+});
+
+/** 離線頁超過一天沒更新就在背景重抓；失敗就保留舊的，不影響頁面 */
+async function refreshOfflinePagesIfStale() {
+  try {
+    const cache = await caches.open(OFFLINE_CACHE);
+    const current = await cache.match(offlineUrl(DEFAULT_LOCALE));
+    const cachedAt = current ? Number(current.headers.get(CACHED_AT_HEADER)) : 0;
+    if (cachedAt && Date.now() - cachedAt < OFFLINE_REFRESH_MS) return;
+    await cacheOfflinePages();
+  } catch {
+    // 網路不穩或伺服器錯誤：下次導覽再試
+  }
+}
+
+self.addEventListener('message', event => {
+  const data = event.data;
+  // 只回報版本，不提供任何切換版本的操作（不 skipWaiting）
+  if (data && data.type === 'GET_VERSION' && event.ports && event.ports[0]) {
+    event.ports[0].postMessage({ version: VERSION });
+  }
 });
 
 self.addEventListener('activate', event => {
@@ -118,8 +153,10 @@ self.addEventListener('fetch', event => {
 async function handleNavigate(event) {
   try {
     const preloaded = await event.preloadResponse;
-    if (preloaded) return preloaded;
-    return await fetch(event.request);
+    const response = preloaded || (await fetch(event.request));
+    // 有網路時順便確認離線頁是不是最新的（每天最多一次）
+    event.waitUntil(refreshOfflinePagesIfStale());
+    return response;
   } catch (error) {
     const locale = localeFromPath(new URL(event.request.url).pathname);
     const cache = await caches.open(OFFLINE_CACHE);

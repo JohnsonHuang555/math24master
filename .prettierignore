@@ -9,6 +9,7 @@ package-lock.json
 public/
 .next/
 .next-e2e/
+.next-e2e-sw-off/
 coverage/
 test-results/
 playwright-report/

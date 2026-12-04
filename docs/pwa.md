@@ -1,6 +1,6 @@
 # PWA（加到主畫面）
 
-24點大師可以加到手機主畫面，之後像 App 一樣用獨立視窗開啟。Production 環境有一個最小的 Service Worker（Phase 2A）：斷網時顯示離線頁，並快取帶 hash 的靜態檔。**沒有離線遊戲**，也不會離線送出成績。背景評估見 [`pwa-phase2-service-worker.md`](./pwa-phase2-service-worker.md)。
+24點大師可以加到手機主畫面，之後像 App 一樣用獨立視窗開啟。Production 環境有一個最小的 Service Worker（Phase 2A）：斷網時顯示離線頁，並快取帶 hash 的靜態檔；有新版在等待時，首頁會顯示小提示（Phase 2B）。**沒有離線遊戲**，也不會離線送出成績。背景評估見 [`pwa-phase2-service-worker.md`](./pwa-phase2-service-worker.md)。
 
 ## 架構
 
@@ -20,8 +20,12 @@
 | `components/modals/add-to-home-screen-modal.tsx` | 提示內容：Android 安裝按鈕或 iOS 手動步驟 |
 | `public/sw.js` | Service Worker 本體（原生，無依賴） |
 | `app/[locale]/offline.html/route.ts`、`lib/pwa/offline-page.ts` | 三語系離線頁，完全獨立的 HTML，文字來自 `messages/*.json` 的 `Offline` |
-| `lib/pwa/service-worker.ts` | 註冊、更新、停用 SW 的 client 端函式 |
-| `components/service-worker-registrar.tsx` | 掛在 layout：production 註冊、開發環境移除、`?pwa-reset=1` 清除；不主動切換新版 |
+| `lib/pwa/service-worker.ts` | 註冊、停用、重設 SW 的 client 端函式 |
+| `lib/pwa/sw-update.ts` | 偵測「有新版在等待」：updatefound、statechange、waiting、controllerchange、回到頁面時檢查更新；只通知、不切換 |
+| `stores/sw-update-store.ts` | 等待中的版本（不保存）與按過「知道了」的版本（localStorage `pwa-update-preference`） |
+| `components/service-worker-registrar.tsx` | 掛在 layout：production 註冊並監看更新、開發環境移除、`?pwa-reset=1` 清除；不主動切換新版 |
+| `components/pwa-update-notice.tsx` | 首頁的更新提示（只告知，沒有「立即更新」） |
+| `lib/pwa/sw-version.test.ts` | 版本守門：`sw.js` 內容一改就必須換 `VERSION` |
 
 ## Manifest
 
@@ -43,8 +47,8 @@
 | 請求 | 處理方式 |
 | --- | --- |
 | 頁面導覽（HTML） | Network First：一律向伺服器取得，**不存快取**；網路失敗時改顯示預先快取的離線頁（依網址的語系前綴挑 zh-TW / en / zh-CN） |
-| `/_next/static/**`、`/icons/**`、`/favicon.ico` | Cache First：快取 `m24-pwa-static-v1`，最多 150 筆、30 天過期，超過上限先刪最早存入的；離線時過期的快取仍可使用 |
-| 離線頁 | 安裝 SW 時以 `cache: 'reload'` 預先快取到 `m24-pwa-offline-v1` |
+| `/_next/static/**`、`/icons/**`、`/favicon.ico` | Cache First：快取 `m24-pwa-static-{VERSION}`，最多 150 筆、30 天過期，超過上限先刪最早存入的；離線時過期的快取仍可使用 |
+| 離線頁 | 安裝 SW 時以 `cache: 'reload'` 預先快取到 `m24-pwa-offline-{VERSION}`（三頁都成功才算安裝成功）；之後有網路的導覽每天最多在背景重抓一次，失敗就保留舊的 |
 
 啟用 navigation preload，減少 SW 啟動對頁面載入的延遲。
 
@@ -73,12 +77,40 @@ SW 對以下請求不呼叫 `respondWith`，由瀏覽器照常處理，也不會
 - 只在 production build 註冊（`NODE_ENV === 'production'`），等頁面 `load` 之後才註冊，`updateViaCache: 'none'`。
 - 開發環境（`next dev`）會主動解除既有的 SW 並清掉它的快取，不會受舊快取干擾。
 - `/sw.js` 回應 `Cache-Control: no-cache, no-store, must-revalidate`（`next.config.mjs`）。
-- SW **不會** `skipWaiting()` 或 `clients.claim()`，頁面也**不能**要求它提前切換（SW 沒有 message handler）。新版裝好後進入 waiting，直到所有使用舊版的分頁與已安裝的 App 都關閉，瀏覽器才啟用新版。
+- SW **不會** `skipWaiting()` 或 `clients.claim()`，頁面也**不能**要求它提前切換（SW 的 message handler 只回答 `GET_VERSION`）。新版裝好後進入 waiting，直到所有使用舊版的分頁與已安裝的 App 都關閉，瀏覽器才啟用新版。
   - 為什麼不讓首頁分頁觸發切換：SW 是同一個網站所有分頁共用的。分頁 B 停在首頁，不代表分頁 A 沒有正在進行的多人對局；只看單一分頁的網址無法安全判斷。
   - 舊分頁在關閉前一直由舊版控制，它之後延遲載入的 chunk 仍照舊版規則取得（快取或網路）；新版啟用時已經沒有舊頁面，刪除舊版快取也不會影響任何頁面。
+  - 只重新整理一個分頁**不會**啟用新版：重新整理時舊頁面還在，瀏覽器不會換版。要關閉所有分頁（含已安裝的 App）再開。
   - 代價：玩家若長時間不關閉分頁或 App，會繼續用舊版 SW。因為 SW 只快取帶 hash 的靜態檔、HTML 永遠從網路取得，這不影響正確性。
-- 第一次安裝時目前的頁面還不受 SW 控制（沒有 `clients.claim`），下一次開啟頁面才有離線頁。
-- 改了 `public/sw.js` 的快取行為時，把檔案裡的 `VERSION` 加一：新版啟用時會刪掉 `m24-pwa-` 開頭的舊版快取，不會動網站其他 Cache Storage。
+- 第一次安裝時目前的頁面還不受 SW 控制（沒有 `clients.claim`），下一次開啟頁面才有離線頁。第一次安裝不會被當成「更新」。
+
+### 更新偵測與提示（Phase 2B）
+
+偵測（`lib/pwa/sw-update.ts`，由 `ServiceWorkerRegistrar` 在註冊後啟動）：
+
+- 開始監看時已有 `registration.waiting`、`updatefound` 後 `installing` 的 `statechange` 變成 `installed`：通知「有新版在等待」。
+- 只有「頁面已由某一版控制、另有一版在等待」才算更新；第一次安裝沒有 controller，不會提示。
+- 同一個 waiting worker 只通知一次；被更新的版本取代時再通知一次。
+- 用 `GET_VERSION` 問等待中版本的 `VERSION`（3 秒逾時，問不到用 `unknown`），作為「同一版本不重複提示」的依據。
+- `controllerchange`：移除提示（不重新載入，所以不會有重新載入迴圈）。
+- 頁面重新可見或取得焦點時，最多每分鐘呼叫一次 `registration.update()`；失敗（離線、伺服器錯誤）直接略過。
+
+提示（`components/pwa-update-notice.tsx`）：
+
+- 只掛在首頁；首頁的規則、統計、成就、加到主畫面任一 modal 開著時不顯示。
+- 底部小卡（`role="status"`），文字：「24點大師有新版本，關閉所有遊戲分頁（含已安裝的 App）後重新開啟即可更新。只重新整理這一頁不會更新，可以繼續玩，不影響目前的遊戲。」英文版用 Math24 Master。
+- 只有「知道了」與關閉，兩者都記錄這個版本，同一版本不再提示；有更新的版本時會再提示。
+- **沒有「立即更新」**：不呼叫 `skipWaiting()`、不重新載入。
+- 沒有等待中的版本（已完成更新）時自動消失。
+
+### 版本管理
+
+- **`sw.js` 內容與 `VERSION`**：瀏覽器只要發現 `/sw.js` 有任何一個位元組不同，就會安裝成新版並等待啟用。所以 `sw.js` 只要有任何變動都要把 `VERSION` 加一（`v2` → `v3`）。`lib/pwa/sw-version.test.ts` 記錄目前內容的 hash，內容變了但 `VERSION` 沒變時單元測試會失敗，訊息會印出要更新的新 hash。
+- **快取名稱**：`m24-pwa-static-{VERSION}`、`m24-pwa-offline-{VERSION}`。新版在 `install` 時建立自己的離線頁快取，舊版快取原封不動；新版在 `activate`（所有舊分頁都關閉後）才刪除 `m24-pwa-` 開頭、不是目前版本的快取。新版啟用時已經沒有舊頁面，不會刪到使用中的資源；網站其他 Cache Storage 不受影響。
+- **只改離線頁文案**：`sw.js` 沒變就不會有新版 SW，但已安裝的 SW 每天最多會在背景重抓一次離線頁，所以舊玩家最晚在下一次「有網路、超過一天」的開啟時拿到新文案。急著更新也可以順便把 `VERSION` 加一（新版安裝時會重抓）。
+- **一般部署（只改遊戲程式）**：`sw.js` 沒變，不會有新版 SW，也不會出現更新提示。HTML 永遠從網路取得，玩家下次開頁就是新版程式。
+- **容量**：靜態檔快取以筆數計（150 筆、30 天）。本機 build 的 `/_next/static` 約 50 個檔案、約 3 MB（本機用假字型，正式環境的 Noto Sans 會拆成多個 unicode-range 子集，但瀏覽器只會抓頁面用到的子集）。150 筆足以放下常用頁面的 chunk 與字型，跨多次部署時舊項目依存入順序淘汰，不會持續累積。
+- **Vercel 與舊 chunk**：每次部署的 `/_next/static` 檔名帶 hash。正式網域切到新部署後，舊部署的 chunk 是否還能從正式網域取得，取決於 Vercel 是否開啟 Skew Protection（目前 `next.config.mjs` 沒有設定 `deploymentId`，這個 repo 無法確認專案設定）。沒開時，舊分頁之後才載入、而且不在 SW 快取裡的 chunk 可能 404：站內換頁時 Next.js 通常會改用整頁導覽載入新版（進行中的單頁狀態會遺失），已開著的頁面裡的延遲載入元件則可能載入失敗。SW 的快取只能降低機率，不能保證。建議到 Vercel 專案確認並開啟 Skew Protection。
 
 ### 停用與清除
 
@@ -88,8 +120,20 @@ SW 對以下請求不呼叫 `respondWith`，由瀏覽器照常處理，也不會
 | 情境 | 做法 |
 | --- | --- |
 | 單一玩家的 App 怪怪的 | 請玩家開啟 `https://math24master.com/?pwa-reset=1`：解除 SW、刪除 `m24-pwa-` 開頭的快取，然後重新載入（參數移除）。舊 SW 會繼續控制原本那一頁，所以一定要重新載入；新頁面會重新註冊一份乾淨的 SW |
-| 全站緊急停用 | 部署時設 `NEXT_PUBLIC_PWA_SW=off`：所有玩家下次開啟頁面時，SW 與快取都會被移除、不再註冊；如果那一頁原本受 SW 控制，會自動重新載入一次 |
-| SW 本身有問題、頁面無法載入 | 把 `public/sw.js` 換成只做清除的版本並部署（瀏覽器每次導覽都會檢查 `/sw.js`）。這是唯一允許 `skipWaiting()` 的情況：它只清快取並解除註冊，不重新載入頁面，進行中的遊戲不受影響：`self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('m24-pwa-')).map(k => caches.delete(k)))).then(() => self.registration.unregister())));` |
+| 全站緊急停用 | 設 `NEXT_PUBLIC_PWA_SW=off` 並**重新建置部署**（見下方步驟）：玩家下次開啟頁面時，SW 與快取都會被移除、不再註冊；如果那一頁原本受 SW 控制，會自動重新載入一次 |
+| SW 本身有問題、頁面無法載入 | 把 `public/sw.js` 換成只做清除的版本並部署（瀏覽器每次導覽都會檢查 `/sw.js`）。這是唯一允許 `skipWaiting()` 的情況：它只清快取並解除註冊，不重新載入頁面，進行中的遊戲不受影響。部署這個版本時 `sw.test.ts`、`sw-version.test.ts` 會失敗，屬預期，事後還原時一併恢復：`self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('m24-pwa-')).map(k => caches.delete(k)))).then(() => self.registration.unregister())));` |
+
+#### 正式環境緊急停用步驟（Vercel）
+
+`NEXT_PUBLIC_PWA_SW` 是**建置時**寫進前端 JS 的公開環境變數：只在 Vercel 後台修改不會影響已經部署的版本，必須重新建置。
+
+1. Vercel 專案 → Settings → Environment Variables：新增 `NEXT_PUBLIC_PWA_SW` = `off`（Production）。
+2. Deployments → 最新的 Production 部署 → Redeploy（要重新建置，不要只 Promote 舊的 build）。
+3. 部署完成後驗證：無痕視窗開啟正式網站，DevTools → Application → Service workers 沒有 `/sw.js`；或在已安裝 SW 的瀏覽器重新開啟一次，確認 Service workers 與 Cache Storage 的 `m24-pwa-*` 都消失。
+4. 已經開著的分頁要等玩家重新載入或重新開啟才會套用（舊分頁跑的是舊 JS）。已安裝的 App 下次開啟時套用。
+5. 恢復：刪除該環境變數（或改成其他值）並再次重新建置部署；玩家下次開啟時重新註冊 SW。
+
+本機驗證兩份 build 的切換：`e2e/pwa-kill-switch.spec.ts`（需要另外建置 `.next-e2e-sw-off`，指令寫在檔案開頭）。
 
 ### 瀏覽器與平台限制
 
@@ -174,6 +218,9 @@ SW 對以下請求不呼叫 `respondWith`，由瀏覽器照常處理，也不會
 - [ ] 多人對戰中開飛航模式約 10 秒再關掉：顯示斷線重連提示，之後回到同一場遊戲。
 - [ ] 同時開著首頁與一場多人對局（兩個分頁，或 App 加瀏覽器分頁），部署新版：對局不會重新載入或中斷，首頁分頁也不會讓新版提前接手。
 - [ ] 關掉所有分頁與 App 再重新開啟，換成新版（Chrome：`chrome://serviceworker-internals` 可確認版本）。
+- [ ] 部署新版 `sw.js` 後回到首頁（或切回分頁）：出現更新提示（語系正確）；只重新整理仍有提示且仍是舊版；按「知道了」後同一版本不再出現。
+- [ ] 遊戲頁面不顯示更新提示；首頁開著規則或統計時不顯示。
+- [ ] 換成新版後提示消失、沒有反覆重新載入，離線頁正常。
 - [ ] 開啟 `/?pwa-reset=1` 後一切正常，再開一次 App 也正常。
 
 ### iOS 其他瀏覽器

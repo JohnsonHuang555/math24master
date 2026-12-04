@@ -1,6 +1,6 @@
 # PWA Phase 2：Service Worker 與離線快取技術評估
 
-狀態：**Phase 2A 已實作**（離線頁 + 靜態檔快取，原生 SW），實際規則以 [`pwa.md`](./pwa.md) 的「Service Worker」一節為準；離線單人練習仍是後續評估。
+狀態：**Phase 2A、2B 已實作**（離線頁 + 靜態檔快取、更新提示與版本管理，原生 SW），實際規則以 [`pwa.md`](./pwa.md) 的「Service Worker」一節為準；離線單人練習仍是後續評估。
 
 ## 結論
 
