@@ -19,6 +19,25 @@ const nextConfig = {
       },
     ],
   },
+  async headers() {
+    return [
+      {
+        // Service Worker 本體：每次都向伺服器確認，避免玩家長期卡在舊版（見 public/sw.js、docs/pwa.md）
+        source: '/sw.js',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'no-cache, no-store, must-revalidate',
+          },
+          {
+            key: 'Content-Type',
+            value: 'application/javascript; charset=utf-8',
+          },
+          { key: 'Service-Worker-Allowed', value: '/' },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     return [
       // zh-TW（預設語系）沿用原本的 /manifest.json 網址，已安裝的玩家不受影響；

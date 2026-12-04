@@ -1,6 +1,6 @@
 # PWA（加到主畫面）
 
-24點大師可以加到手機主畫面，之後像 App 一樣用獨立視窗開啟。目前**沒有 Service Worker**，所以沒有離線功能；離線快取的評估見 [`pwa-phase2-service-worker.md`](./pwa-phase2-service-worker.md)。
+24點大師可以加到手機主畫面，之後像 App 一樣用獨立視窗開啟。Production 環境有一個最小的 Service Worker（Phase 2A）：斷網時顯示離線頁，並快取帶 hash 的靜態檔。**沒有離線遊戲**，也不會離線送出成績。背景評估見 [`pwa-phase2-service-worker.md`](./pwa-phase2-service-worker.md)。
 
 ## 架構
 
@@ -18,6 +18,10 @@
 | `hooks/useAddToHomeScreen.ts` | 給 UI 用的狀態：是否為獨立視窗、平台、能否叫出原生安裝 |
 | `components/add-to-home-screen-prompt.tsx` | 決定何時跳出提示（只掛在首頁） |
 | `components/modals/add-to-home-screen-modal.tsx` | 提示內容：Android 安裝按鈕或 iOS 手動步驟 |
+| `public/sw.js` | Service Worker 本體（原生，無依賴） |
+| `app/[locale]/offline.html/route.ts`、`lib/pwa/offline-page.ts` | 三語系離線頁，完全獨立的 HTML，文字來自 `messages/*.json` 的 `Offline` |
+| `lib/pwa/service-worker.ts` | 註冊、更新、停用 SW 的 client 端函式 |
+| `components/service-worker-registrar.tsx` | 掛在 layout：production 註冊、開發環境移除、`?pwa-reset=1` 清除；不主動切換新版 |
 
 ## Manifest
 
@@ -31,6 +35,69 @@
 - `Content-Type: application/manifest+json`。路徑帶副檔名，`proxy.ts` 的 matcher 不會攔截，不會被加上語系前綴或導向。
 - 安裝後從 zh-TW 的 `/` 開啟時，沒有 `NEXT_LOCALE` cookie 的玩家仍照既有規則依瀏覽器語言導向（[ADR 0008](./adr/0008-locale-routing-as-needed-prefix.md)），跟一般造訪一致。
 - 沒加 `screenshots`、`shortcuts`：目前沒有正式的商店截圖；捷徑要等確認玩家最常直接進入的模式（例如每日挑戰）再加。
+
+## Service Worker（Phase 2A）
+
+### 快取策略
+
+| 請求 | 處理方式 |
+| --- | --- |
+| 頁面導覽（HTML） | Network First：一律向伺服器取得，**不存快取**；網路失敗時改顯示預先快取的離線頁（依網址的語系前綴挑 zh-TW / en / zh-CN） |
+| `/_next/static/**`、`/icons/**`、`/favicon.ico` | Cache First：快取 `m24-pwa-static-v1`，最多 150 筆、30 天過期，超過上限先刪最早存入的；離線時過期的快取仍可使用 |
+| 離線頁 | 安裝 SW 時以 `cache: 'reload'` 預先快取到 `m24-pwa-offline-v1` |
+
+啟用 navigation preload，減少 SW 啟動對頁面載入的延遲。
+
+### 不經過 SW 的請求
+
+SW 對以下請求不呼叫 `respondWith`，由瀏覽器照常處理，也不會存進快取：
+
+- 非 GET（成績送出、登入等 POST）、帶 `Range` 的請求
+- 跨網域請求：Socket.IO 伺服器（Cloud Run）、Google 登入、Google Analytics、Google 頭像
+- `/api/**`：包含 `/api/auth/**`（Auth.js）與 `/api/leaderboard/**`（開局憑證、成績收據、排行榜讀取，見 [ADR 0011](./adr/0011-leaderboard-signed-receipts.md)）
+- `/socket.io/**`
+- App Router 的 RSC payload 與 prefetch（`RSC`、`Next-Router-Prefetch`、`Next-Router-State-Tree` header 或 `_rsc` 參數）
+- `/sw.js` 本身，以及其他同網域檔案（`/manifest.json`、`/b2.webp` 等）
+
+因此登入狀態、個人資料、排行榜成績都不會被 SW 快取；HTML 也不快取，不會出現「舊版 HTML 配新版 JS」。
+
+### 離線頁
+
+- `/zh-TW/offline.html`、`/en/offline.html`、`/zh-CN/offline.html`，build 時靜態產生。
+- 樣式、圖示、重新嘗試的 script 全部內嵌，不載入任何 Next.js chunk、字型或圖片，完全斷網也能顯示。
+- 內容：目前沒有網路連線、多人對戰與排行榜需要網路、重新連線後可以繼續遊玩、「重新嘗試」按鈕（網路恢復時也會自動重新載入）。
+- 網址維持原本的頁面（例如 `/en/multiple-play`），重新嘗試就是重新載入那一頁。
+
+### 註冊與更新
+
+- 只在 production build 註冊（`NODE_ENV === 'production'`），等頁面 `load` 之後才註冊，`updateViaCache: 'none'`。
+- 開發環境（`next dev`）會主動解除既有的 SW 並清掉它的快取，不會受舊快取干擾。
+- `/sw.js` 回應 `Cache-Control: no-cache, no-store, must-revalidate`（`next.config.mjs`）。
+- SW **不會** `skipWaiting()` 或 `clients.claim()`，頁面也**不能**要求它提前切換（SW 沒有 message handler）。新版裝好後進入 waiting，直到所有使用舊版的分頁與已安裝的 App 都關閉，瀏覽器才啟用新版。
+  - 為什麼不讓首頁分頁觸發切換：SW 是同一個網站所有分頁共用的。分頁 B 停在首頁，不代表分頁 A 沒有正在進行的多人對局；只看單一分頁的網址無法安全判斷。
+  - 舊分頁在關閉前一直由舊版控制，它之後延遲載入的 chunk 仍照舊版規則取得（快取或網路）；新版啟用時已經沒有舊頁面，刪除舊版快取也不會影響任何頁面。
+  - 代價：玩家若長時間不關閉分頁或 App，會繼續用舊版 SW。因為 SW 只快取帶 hash 的靜態檔、HTML 永遠從網路取得，這不影響正確性。
+- 第一次安裝時目前的頁面還不受 SW 控制（沒有 `clients.claim`），下一次開啟頁面才有離線頁。
+- 改了 `public/sw.js` 的快取行為時，把檔案裡的 `VERSION` 加一：新版啟用時會刪掉 `m24-pwa-` 開頭的舊版快取，不會動網站其他 Cache Storage。
+
+### 停用與清除
+
+停用、清除、重設的每一步都有錯誤處理：瀏覽器拒絕存取 SW 或 Cache Storage（隱私設定、儲存空間錯誤）時只略過該步驟，不會產生未處理的 Promise rejection，網站照常運作；`?pwa-reset=1` 即使清除失敗也會移除參數並重新載入。
+
+
+| 情境 | 做法 |
+| --- | --- |
+| 單一玩家的 App 怪怪的 | 請玩家開啟 `https://math24master.com/?pwa-reset=1`：解除 SW、刪除 `m24-pwa-` 開頭的快取，然後重新載入（參數移除）。舊 SW 會繼續控制原本那一頁，所以一定要重新載入；新頁面會重新註冊一份乾淨的 SW |
+| 全站緊急停用 | 部署時設 `NEXT_PUBLIC_PWA_SW=off`：所有玩家下次開啟頁面時，SW 與快取都會被移除、不再註冊；如果那一頁原本受 SW 控制，會自動重新載入一次 |
+| SW 本身有問題、頁面無法載入 | 把 `public/sw.js` 換成只做清除的版本並部署（瀏覽器每次導覽都會檢查 `/sw.js`）。這是唯一允許 `skipWaiting()` 的情況：它只清快取並解除註冊，不重新載入頁面，進行中的遊戲不受影響：`self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('m24-pwa-')).map(k => caches.delete(k)))).then(() => self.registration.unregister())));` |
+
+### 瀏覽器與平台限制
+
+- **iOS / iPadOS**：加到主畫面的 App 與 Safari 的 SW、快取、cookie 分開；第一次從主畫面開啟時要先連網一次，才會有離線頁。Safari 可能在儲存空間不足時清除快取；長時間沒開啟的網站資料也可能被清除。
+- **Android Chrome**：瀏覽器分頁與已安裝的 App 共用同一個 SW。
+- **私密瀏覽 / 停用 SW 的瀏覽器**：註冊失敗時直接略過，網站照常運作，只是沒有離線頁。
+- **離線時能做的事**：只有離線頁。已經開著的單人遊戲頁面可以繼續玩（遊戲邏輯在瀏覽器），但不能換頁、不能上排行榜；多人對戰依既有的斷線重連規則（5 分鐘寬限期）處理。
+- 自動化測試用 Playwright 的離線模擬，它不保證會中斷已建立的 WebSocket，只能證明短暫斷網後遊戲照常進行、Socket.IO 不經過 SW。多人真的斷線、重連的情境，以既有的「遊戲中重新整理」測試與真機確認為準。
 
 ## 安裝提示規則
 
@@ -97,6 +164,17 @@
 - [ ] 獨立視窗內不再跳出安裝提示。
 - [ ] 勾選「不再提醒」後關閉，之後不再提示。
 - [ ] iPad：同樣出現手動步驟。
+
+### 離線（Android Chrome、iOS Safari 都要做）
+
+- [ ] 安裝後連網開啟一次，再關掉 App。
+- [ ] 開飛航模式後開啟 App：顯示對應語系的離線頁（從 `/en` 安裝的顯示英文），沒有白畫面或瀏覽器的恐龍頁。
+- [ ] 離線頁按「重新嘗試」仍停在離線頁；關掉飛航模式後按「重新嘗試」（或等自動重新載入）回到首頁。
+- [ ] 單人遊戲進行中開飛航模式：目前這局可以繼續玩；結算時不會誤送成績到排行榜，恢復網路後照常運作。
+- [ ] 多人對戰中開飛航模式約 10 秒再關掉：顯示斷線重連提示，之後回到同一場遊戲。
+- [ ] 同時開著首頁與一場多人對局（兩個分頁，或 App 加瀏覽器分頁），部署新版：對局不會重新載入或中斷，首頁分頁也不會讓新版提前接手。
+- [ ] 關掉所有分頁與 App 再重新開啟，換成新版（Chrome：`chrome://serviceworker-internals` 可確認版本）。
+- [ ] 開啟 `/?pwa-reset=1` 後一切正常，再開一次 App 也正常。
 
 ### iOS 其他瀏覽器
 

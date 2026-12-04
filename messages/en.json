@@ -1481,5 +1481,12 @@
       }
     },
     "categoriesLabel": "Achievement categories"
+  },
+  "Offline": {
+    "title": "You’re offline",
+    "networkRequired": "Multiplayer and the leaderboard need an internet connection.",
+    "resume": "Reconnect and you can keep playing.",
+    "retry": "Try again",
+    "retrying": "Connecting…"
   }
 }

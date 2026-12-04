@@ -14,6 +14,7 @@ import { AchievementToaster } from '@/components/achievement-toaster';
 import { GuestKeyRegistrar } from '@/components/guest-key-registrar';
 import { InstallEventListener } from '@/components/install-event-listener';
 import { PendingScoreSubmitter } from '@/components/pending-score-submitter';
+import { ServiceWorkerRegistrar } from '@/components/service-worker-registrar';
 import { SessionProvider } from '@/components/session-provider';
 import { Toaster } from '@/components/ui/sonner';
 import { HTML_LANG } from '@/i18n/locales';
@@ -161,6 +162,7 @@ export default async function RootLayout({
             <AlertDialogStoreProvider>{children}</AlertDialogStoreProvider>
             <PendingScoreSubmitter />
             <InstallEventListener />
+            <ServiceWorkerRegistrar />
             <GuestKeyRegistrar />
           </SessionProvider>
           <AchievementToaster />

@@ -1,6 +1,6 @@
 # PWA Phase 2：Service Worker 與離線快取技術評估
 
-狀態：評估，**尚未實作**。Phase 1（manifest 與安裝提示）見 [`pwa.md`](./pwa.md)。
+狀態：**Phase 2A 已實作**（離線頁 + 靜態檔快取，原生 SW），實際規則以 [`pwa.md`](./pwa.md) 的「Service Worker」一節為準；離線單人練習仍是後續評估。
 
 ## 結論
 
@@ -73,7 +73,7 @@ Next.js 官方的 PWA 指南把 Serwist 列為完整離線快取的選項之一�
 
 ### 版本升級與 Cache 清理
 
-- 新 SW 安裝後**不自動 `skipWaiting()`**。等玩家回到首頁（不在對局中）時，顯示「有新版本」，按下才 `postMessage({ type: 'SKIP_WAITING' })` 並重新整理。
+- 新 SW 安裝後**不 `skipWaiting()`**，也不由頁面觸發切換：等所有舊分頁關閉後由瀏覽器自然啟用（Phase 2A 定案，理由見 [`pwa.md`](./pwa.md)：單一分頁無法確認其他分頁沒有進行中的遊戲）。若之後需要「有新版本」提示，必須先有可靠的跨分頁判斷。
 - `activate` 時刪除舊版本的快取。
 - 停用開關：發布一版只有 `self.registration.unregister()` 和清空 caches 的 `sw.js`，前端同時不再註冊。
 
@@ -87,7 +87,7 @@ Next.js 官方的 PWA 指南把 Serwist 列為完整離線快取的選項之一�
 ## 建議的 Phase 2 PR 切分
 
 1. `public/sw.js`（離線頁 + 靜態檔快取 + 略過規則）、`/~offline` 頁（三語系）、`next.config` 的 `/sw.js` headers，並且只在 production 註冊。
-2. 「有新版本」提示（只在首頁顯示）與停用開關。
+2. 停用開關（Phase 2A 已做）；「有新版本」提示暫不做（見上方版本升級一節）。
 3. Playwright：離線時導覽顯示離線頁；`/api/**`、Socket.IO 不經過快取；多人重連不受影響。
 4. 真機確認 iOS 加到主畫面後的離線頁與更新流程。
 
