@@ -5,7 +5,7 @@ import {
   expect,
   test,
 } from '@playwright/test';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createTestUser, signInAs } from './helpers/auth';
 import { openSinglePlayMode } from './helpers/classic';
@@ -18,8 +18,14 @@ import { solve24 } from './helpers/solver';
 
 test.use({ serviceWorkers: 'allow' });
 
-const OFFLINE_CACHE = 'm24-pwa-offline-v1';
-const STATIC_CACHE = 'm24-pwa-static-v1';
+const SW_PATH = path.join(process.cwd(), 'public', 'sw.js');
+/** 目前 public/sw.js 的版本（例如 v2），更新測試會「部署」下一版 */
+const CURRENT_VERSION = /^const VERSION = '([^']+)';$/m.exec(
+  readFileSync(SW_PATH, 'utf8'),
+)![1];
+const NEXT_VERSION = `v${Number(CURRENT_VERSION.slice(1)) + 1}`;
+const OFFLINE_CACHE = `m24-pwa-offline-${CURRENT_VERSION}`;
+const STATIC_CACHE = `m24-pwa-static-${CURRENT_VERSION}`;
 
 /** 等 SW 啟用並讓目前頁面受它控制（SW 不 clients.claim，所以要重新載入一次） */
 async function waitForControlledPage(page: Page, path = '/') {
@@ -307,33 +313,54 @@ test.describe('多人對戰與 SW', () => {
 });
 
 /**
- * 在這個 context 安裝一版「新的」SW：用不同的 script URL 註冊同一支 sw.js，
- * 瀏覽器會把它當成新版本安裝。等它裝好進入 waiting 為止。
+ * 模擬部署新版 SW：把 public/sw.js 的 VERSION 換成下一版（內容真的不同、網址相同）。
+ * next start 每次請求都從磁碟讀 public/，瀏覽器檢查更新時就會拿到新版。
+ * 只在 workers: 1 的序列執行下使用，回傳還原函式（一定要在 finally 呼叫）。
  */
-async function installNewWorker(page: Page) {
-  await page.evaluate(() =>
-    navigator.serviceWorker.register('/sw.js?e2e=update', {
-      scope: '/',
-      updateViaCache: 'none',
-    }),
+function deployNextServiceWorker() {
+  const original = readFileSync(SW_PATH, 'utf8');
+  writeFileSync(
+    SW_PATH,
+    original.replace(
+      `const VERSION = '${CURRENT_VERSION}';`,
+      `const VERSION = '${NEXT_VERSION}';`,
+    ),
   );
-  await expect
-    .poll(() => swState(page), { timeout: 20_000 })
-    .toMatchObject({ waiting: true });
+  return () => writeFileSync(SW_PATH, original);
 }
 
-/** 目前註冊的狀態：有沒有等待中的新版、這一頁由哪一版控制 */
-function swState(page: Page) {
+/** 請瀏覽器檢查 sw.js 更新（等同玩家重新回到頁面時的檢查），等新版進入 waiting */
+async function checkForUpdate(page: Page) {
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    await reg?.update();
+  });
+  await expect
+    .poll(() => swState(page), { timeout: 20_000 })
+    .toMatchObject({ waiting: NEXT_VERSION });
+}
+
+/** 問某個 worker 的 VERSION（public/sw.js 的 GET_VERSION） */
+function workerVersions(page: Page) {
   return page.evaluate(async () => {
+    const ask = (worker: ServiceWorker | null | undefined) =>
+      worker
+        ? new Promise<string | null>(resolve => {
+            const channel = new MessageChannel();
+            channel.port1.onmessage = e => resolve(e.data?.version ?? null);
+            worker.postMessage({ type: 'GET_VERSION' }, [channel.port2]);
+            setTimeout(() => resolve(null), 3000);
+          })
+        : Promise.resolve(null);
     const reg = await navigator.serviceWorker.getRegistration('/');
     return {
-      waiting: !!reg?.waiting?.scriptURL.includes('e2e=update'),
-      activeIsNew: !!reg?.active?.scriptURL.includes('e2e=update'),
-      controlledByNew:
-        !!navigator.serviceWorker.controller?.scriptURL.includes('e2e=update'),
+      waiting: await ask(reg?.waiting),
+      active: await ask(reg?.active),
+      controller: await ask(navigator.serviceWorker.controller),
     };
   });
 }
+const swState = workerVersions;
 
 /** 在頁面上放一個記號，頁面被重新載入就會消失 */
 async function markPage(page: Page) {
@@ -350,21 +377,120 @@ const pageWasNotReloaded = (page: Page) =>
 async function pickUnloadedChunk(page: Page) {
   const dir = path.join(process.cwd(), '.next-e2e', 'static', 'chunks');
   const files = readdirSync(dir).filter(f => f.endsWith('.js'));
-  const loaded = await page.evaluate(async () => {
+  const loaded = await page.evaluate(async staticName => {
     const used = performance
       .getEntriesByType('resource')
       .map(e => new URL(e.name).pathname);
-    const cache = await caches.open('m24-pwa-static-v1');
+    const cache = await caches.open(staticName);
     const cached = (await cache.keys()).map(r => new URL(r.url).pathname);
     return [...used, ...cached];
-  });
+  }, STATIC_CACHE);
   const file = files.find(f => !loaded.includes(`/_next/static/chunks/${f}`));
   expect(file, '找不到尚未載入的 chunk').toBeTruthy();
   return `/_next/static/chunks/${file}`;
 }
 
-test.describe('SW 更新（跨分頁）', () => {
-  test('首頁分頁 + 多人對局分頁：新版裝好後不切換，對局不中斷；舊頁面延遲資源可取得；關閉舊分頁後新版啟用', async ({
+const notice = (page: Page) => page.getByTestId('pwa-update-notice');
+const cacheNames = (page: Page) => page.evaluate(() => caches.keys());
+
+/**
+ * 計算頁面真正載入（load 事件）的次數，用來確認沒有反覆重新載入。
+ * 不用 framenavigated：Next.js 的 history.replaceState 也會觸發它，但那不是重新載入。
+ */
+function countPageLoads(page: Page) {
+  let count = 0;
+  page.on('load', () => count++);
+  return () => count;
+}
+
+test.describe('SW 更新', () => {
+  test.describe.configure({ mode: 'serial' });
+
+  let restore: (() => void) | undefined;
+  test.afterEach(() => {
+    restore?.();
+    restore = undefined;
+  });
+
+  test('首次安裝不會被當成更新，不顯示更新提示', async ({ page }) => {
+    await waitForControlledPage(page, '/');
+    await page.waitForTimeout(2000);
+    expect(await swState(page)).toEqual({
+      waiting: null,
+      active: CURRENT_VERSION,
+      controller: CURRENT_VERSION,
+    });
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  const locales = [
+    {
+      path: '/',
+      message:
+        '24點大師有新版本，關閉所有遊戲分頁（含已安裝的 App）後重新開啟即可更新。',
+      gotIt: '知道了',
+    },
+    {
+      path: '/en',
+      message:
+        'A new version of Math24 Master is ready. Close all game tabs (including the installed app) and reopen to update.',
+      gotIt: 'Got it',
+    },
+    {
+      path: '/zh-CN',
+      message:
+        '24点大师有新版本，关闭所有游戏分页（含已安装的 App）后重新打开即可更新。',
+      gotIt: '知道了',
+    },
+  ];
+
+  test('三語系更新提示；只重新整理不會啟用新版；同一版本按過知道了不再提示', async ({
+    browser,
+  }) => {
+    const contexts: BrowserContext[] = [];
+    const pages: Page[] = [];
+    for (const l of locales) {
+      const context = await browser.newContext({ serviceWorkers: 'allow' });
+      contexts.push(context);
+      const page = await context.newPage();
+      pages.push(page);
+      await waitForControlledPage(page, l.path);
+    }
+
+    restore = deployNextServiceWorker();
+    for (const [i, l] of locales.entries()) {
+      const page = pages[i];
+      await checkForUpdate(page);
+      await expect(notice(page)).toBeVisible();
+      await expect(notice(page)).toContainText(l.message);
+      // 沒有「立即更新」：只有知道了與關閉
+      await expect(notice(page).getByRole('button')).toHaveCount(2);
+    }
+
+    // zh-TW：只重新整理目前分頁，新版仍在等待（提示文字說的就是這件事）
+    const zh = pages[0];
+    await zh.reload();
+    await expect
+      .poll(() => swState(zh))
+      .toEqual({
+        waiting: NEXT_VERSION,
+        active: CURRENT_VERSION,
+        controller: CURRENT_VERSION,
+      });
+    await expect(notice(zh)).toBeVisible();
+
+    // 按知道了：同一版本重新整理後不再提示
+    await notice(zh).getByRole('button', { name: '知道了' }).click();
+    await expect(notice(zh)).toHaveCount(0);
+    await zh.reload();
+    await zh.waitForTimeout(2000);
+    expect((await swState(zh)).waiting).toBe(NEXT_VERSION);
+    await expect(notice(zh)).toHaveCount(0);
+
+    for (const c of contexts) await c.close();
+  });
+
+  test('首頁分頁 + 多人對局分頁：新版維持等待、對局不中斷、舊頁面延遲資源可取得；關閉舊分頁後新版啟用並清掉舊快取', async ({
     browser,
   }) => {
     // Alice 同時開著首頁與多人房間兩個分頁（同一個 context，共用同一個 SW）
@@ -395,19 +521,32 @@ test.describe('SW 更新（跨分頁）', () => {
     await markPage(homeTab);
     await markPage(roomTab);
 
-    // 對局進行中，在 Alice 的 context 裝好新版
-    await installNewWorker(homeTab);
+    // 對局進行中部署新版 sw.js，Alice 的首頁分頁檢查到更新
+    restore = deployNextServiceWorker();
+    await checkForUpdate(homeTab);
 
-    // 首頁分頁停在首頁也不會切換：兩個分頁都還由舊版控制，等待中的新版維持等待
+    // 首頁分頁顯示提示，但不會讓新版接手：兩個分頁仍由舊版控制
+    await expect(notice(homeTab)).toBeVisible();
     await homeTab.waitForTimeout(3000);
     for (const tab of [homeTab, roomTab]) {
       expect(await swState(tab)).toEqual({
-        waiting: true,
-        activeIsNew: false,
-        controlledByNew: false,
+        waiting: NEXT_VERSION,
+        active: CURRENT_VERSION,
+        controller: CURRENT_VERSION,
       });
       expect(await pageWasNotReloaded(tab)).toBe('alive');
     }
+    // 遊戲分頁不顯示提示
+    await expect(notice(roomTab)).toHaveCount(0);
+    // 新版先建立自己的快取，舊版快取在舊分頁還開著時都還在
+    const namesWhileWaiting = await cacheNames(homeTab);
+    expect(namesWhileWaiting).toEqual(
+      expect.arrayContaining([
+        OFFLINE_CACHE,
+        STATIC_CACHE,
+        `m24-pwa-offline-${NEXT_VERSION}`,
+      ]),
+    );
 
     // 對局沒有被打斷：Bob 搶答得分，Alice 的房間分頁看得到
     await bob.page.getByRole('button', { name: '搶答！' }).click();
@@ -425,34 +564,47 @@ test.describe('SW 更新（跨分頁）', () => {
     );
     expect(await pageWasNotReloaded(roomTab)).toBe('alive');
 
-    // 舊頁面之後才延遲載入的 chunk 仍取得到（舊版 SW 照常處理）
+    // 舊頁面之後才延遲載入的 chunk 仍取得到（舊版 SW 照常處理並存進舊版快取）
     const chunk = await pickUnloadedChunk(roomTab);
     const chunkStatus = await roomTab.evaluate(
       async url => (await fetch(url)).status,
       chunk,
     );
     expect(chunkStatus).toBe(200);
-    expect(await swState(roomTab)).toMatchObject({
-      waiting: true,
-      controlledByNew: false,
-    });
+    expect(await cacheUrls(roomTab, STATIC_CACHE)).toContain(chunk);
 
     // 關閉所有使用舊版的分頁後，新版才啟用
     await homeTab.close();
     await roomTab.close();
     const fresh = await alice.context.newPage();
+    const pageLoads = countPageLoads(fresh);
     await fresh.goto('/');
     await expect
       .poll(() => swState(fresh), { timeout: 20_000 })
-      .toMatchObject({ activeIsNew: true, controlledByNew: true });
-    // 新版接手後離線頁仍在
-    expect(await cacheUrls(fresh, OFFLINE_CACHE)).toHaveLength(3);
+      .toEqual({
+        waiting: null,
+        active: NEXT_VERSION,
+        controller: NEXT_VERSION,
+      });
+    // 啟用後清掉舊版快取、留下新版；提示消失；沒有反覆重新載入
+    await expect
+      .poll(() => cacheNames(fresh))
+      .not.toEqual(expect.arrayContaining([OFFLINE_CACHE]));
+    const names = await cacheNames(fresh);
+    expect(names).not.toContain(STATIC_CACHE);
+    expect(names).toContain(`m24-pwa-offline-${NEXT_VERSION}`);
+    expect(
+      await cacheUrls(fresh, `m24-pwa-offline-${NEXT_VERSION}`),
+    ).toHaveLength(3);
+    await expect(notice(fresh)).toHaveCount(0);
+    await fresh.waitForTimeout(2000);
+    expect(pageLoads()).toBe(1);
 
     await alice.context.close();
     await bob.context.close();
   });
 
-  test('首頁分頁 + 單人對局分頁：新版裝好後可以繼續過關、站內換頁照常，關閉後新版啟用', async ({
+  test('首頁分頁 + 單人對局分頁：新版裝好後可以繼續過關、站內換頁照常；關閉後新版啟用，離線頁仍正常', async ({
     context,
   }) => {
     const homeTab = await context.newPage();
@@ -463,7 +615,9 @@ test.describe('SW 更新（跨分頁）', () => {
     await expect(gameTab.getByText('第 1 關')).toBeVisible();
     await markPage(gameTab);
 
-    await installNewWorker(homeTab);
+    restore = deployNextServiceWorker();
+    await checkForUpdate(homeTab);
+    await expect(notice(homeTab)).toBeVisible();
 
     // 繼續過關
     const handCards = gameTab.getByTestId('hand-card');
@@ -485,9 +639,9 @@ test.describe('SW 更新（跨分頁）', () => {
     expect(await pageWasNotReloaded(gameTab)).toBe('alive');
     for (const tab of [homeTab, gameTab]) {
       expect(await swState(tab)).toEqual({
-        waiting: true,
-        activeIsNew: false,
-        controlledByNew: false,
+        waiting: NEXT_VERSION,
+        active: CURRENT_VERSION,
+        controller: CURRENT_VERSION,
       });
     }
 
@@ -497,7 +651,15 @@ test.describe('SW 更新（跨分頁）', () => {
     await fresh.goto('/');
     await expect
       .poll(() => swState(fresh), { timeout: 20_000 })
-      .toMatchObject({ activeIsNew: true, controlledByNew: true });
+      .toMatchObject({ active: NEXT_VERSION, controller: NEXT_VERSION });
+
+    // 新版的離線頁正常
+    await context.setOffline(true);
+    await fresh.goto('/en/single-play');
+    await expect(
+      fresh.getByRole('heading', { level: 1, name: 'You’re offline' }),
+    ).toBeVisible();
+    await context.setOffline(false);
   });
 });
 
@@ -506,35 +668,38 @@ test.describe('停用與清除', () => {
     page,
   }) => {
     await waitForControlledPage(page);
-    await page.evaluate(async () => {
+    await page.evaluate(async staticCache => {
       const other = await caches.open('keep-me');
       await other.put('/keep', new Response('keep'));
       // 模擬壞掉的舊快取內容
-      const pwa = await caches.open('m24-pwa-static-v1');
+      const pwa = await caches.open(staticCache);
       await pwa.put('/_next/static/stale-marker.js', new Response('stale'));
-    });
+    }, STATIC_CACHE);
 
     await page.goto('/?pwa-reset=1');
     // 清完後重新載入，參數移除
     await expect(page).toHaveURL(/\/$/);
     await expect
       .poll(() =>
-        page.evaluate(async () => {
-          const reg = await navigator.serviceWorker.getRegistration('/');
-          const names = await caches.keys();
-          const staticCache = names.includes('m24-pwa-static-v1')
-            ? await caches.open('m24-pwa-static-v1')
-            : null;
-          const stale = staticCache
-            ? !!(await staticCache.match('/_next/static/stale-marker.js'))
-            : false;
-          return {
-            active: reg?.active?.state ?? null,
-            stale,
-            keepMe: names.includes('keep-me'),
-            offline: names.includes('m24-pwa-offline-v1'),
-          };
-        }),
+        page.evaluate(
+          async ([staticName, offlineName]) => {
+            const reg = await navigator.serviceWorker.getRegistration('/');
+            const names = await caches.keys();
+            const staticCache = names.includes(staticName)
+              ? await caches.open(staticName)
+              : null;
+            const stale = staticCache
+              ? !!(await staticCache.match('/_next/static/stale-marker.js'))
+              : false;
+            return {
+              active: reg?.active?.state ?? null,
+              stale,
+              keepMe: names.includes('keep-me'),
+              offline: names.includes(offlineName),
+            };
+          },
+          [STATIC_CACHE, OFFLINE_CACHE],
+        ),
       )
       .toEqual({
         active: 'activated',

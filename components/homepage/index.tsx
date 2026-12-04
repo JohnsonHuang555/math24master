@@ -5,6 +5,7 @@ import { AddToHomeScreenPrompt } from '@/components/add-to-home-screen-prompt';
 import { AchievementModal } from '@/components/modals/achievement-modal';
 import { RuleModal } from '@/components/modals/rule-modal';
 import { StatsModal } from '@/components/modals/stats-modal';
+import { PwaUpdateNotice } from '@/components/pwa-update-notice';
 import Footer from './footer';
 import HeroSection from './hero-section';
 import MoreModesSection from './more-modes-section';
@@ -14,14 +15,18 @@ const Homepage = () => {
   const [isOpenRuleModal, setIsOpenRuleModal] = useState(false);
   const [isOpenStatsModal, setIsOpenStatsModal] = useState(false);
   const [isOpenAchievementModal, setIsOpenAchievementModal] = useState(false);
+  const [isOpenInstallPrompt, setIsOpenInstallPrompt] = useState(false);
+  const isAnyModalOpen =
+    isOpenRuleModal || isOpenStatsModal || isOpenAchievementModal;
 
   return (
     <>
       <AddToHomeScreenPrompt
-        isBlocked={
-          isOpenRuleModal || isOpenStatsModal || isOpenAchievementModal
-        }
+        isBlocked={isAnyModalOpen}
+        onOpenChange={setIsOpenInstallPrompt}
       />
+      {/* 有新版 SW 在等待時的小提示；任何 modal（含加到主畫面）開著時不顯示 */}
+      <PwaUpdateNotice isBlocked={isAnyModalOpen || isOpenInstallPrompt} />
       <RuleModal isOpen={isOpenRuleModal} onOpenChange={setIsOpenRuleModal} />
       <AchievementModal
         isOpen={isOpenAchievementModal}

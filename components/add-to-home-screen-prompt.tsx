@@ -39,6 +39,8 @@ function usePersistHydrated() {
 type AddToHomeScreenPromptProps = {
   /** 頁面上有其他 modal 開著時延後提示，不要疊在一起 */
   isBlocked?: boolean;
+  /** 提示開關時通知頁面（讓首頁的其他提示避開，例如 PWA 更新提示） */
+  onOpenChange?: (open: boolean) => void;
 };
 
 /**
@@ -48,6 +50,7 @@ type AddToHomeScreenPromptProps = {
  */
 export function AddToHomeScreenPrompt({
   isBlocked = false,
+  onOpenChange,
 }: AddToHomeScreenPromptProps) {
   const { isStandalone, platform, isIOS, canInstall, promptInstall } =
     useAddToHomeScreen();
@@ -96,6 +99,10 @@ export function AddToHomeScreenPrompt({
     canInstall,
     isBlocked,
   ]);
+
+  useEffect(() => {
+    onOpenChange?.(isOpen);
+  }, [isOpen, onOpenChange]);
 
   const close = () => setIsOpen(false);
 

@@ -1488,5 +1488,11 @@
     "resume": "Reconnect and you can keep playing.",
     "retry": "Try again",
     "retrying": "Connecting…"
+  },
+  "PwaUpdate": {
+    "message": "A new version of Math24 Master is ready. Close all game tabs (including the installed app) and reopen to update.",
+    "hint": "Refreshing just this page won’t update it. Keep playing; your current game isn’t affected.",
+    "gotIt": "Got it",
+    "close": "Close"
   }
 }

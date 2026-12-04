@@ -25,6 +25,7 @@ const eslintConfig = [
     ignores: [
       '.next/**',
       '.next-e2e/**',
+      '.next-e2e-sw-off/**',
       'dist/**',
       'coverage/**',
       'playwright-report/**',

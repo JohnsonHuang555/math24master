@@ -49,3 +49,4 @@ dist
 /playwright-report/
 firebase-debug.log
 firestore-debug.log
+/.next-e2e-sw-off/
