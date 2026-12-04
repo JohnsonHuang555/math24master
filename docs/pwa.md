@@ -21,7 +21,7 @@
 | `public/sw.js` | Service Worker 本體（原生，無依賴） |
 | `app/[locale]/offline.html/route.ts`、`lib/pwa/offline-page.ts` | 三語系離線頁，完全獨立的 HTML，文字來自 `messages/*.json` 的 `Offline` |
 | `lib/pwa/service-worker.ts` | 註冊、更新、停用 SW 的 client 端函式 |
-| `components/service-worker-registrar.tsx` | 掛在 layout：production 註冊、開發環境移除、`?pwa-reset=1` 清除、只在首頁套用新版 |
+| `components/service-worker-registrar.tsx` | 掛在 layout：production 註冊、開發環境移除、`?pwa-reset=1` 清除；不主動切換新版 |
 
 ## Manifest
 
@@ -73,17 +73,23 @@ SW 對以下請求不呼叫 `respondWith`，由瀏覽器照常處理，也不會
 - 只在 production build 註冊（`NODE_ENV === 'production'`），等頁面 `load` 之後才註冊，`updateViaCache: 'none'`。
 - 開發環境（`next dev`）會主動解除既有的 SW 並清掉它的快取，不會受舊快取干擾。
 - `/sw.js` 回應 `Cache-Control: no-cache, no-store, must-revalidate`（`next.config.mjs`）。
-- SW **不會**自動 `skipWaiting()` 或 `clients.claim()`。新版裝好後先等待，只有玩家位於首頁（`/`、`/en`、`/zh-CN`）時，頁面才送 `SKIP_WAITING` 讓新版接手；在單人、多人、每日挑戰等頁面不會切換。玩家沒回首頁時，關掉所有分頁或 App 後也會自然換成新版。
+- SW **不會** `skipWaiting()` 或 `clients.claim()`，頁面也**不能**要求它提前切換（SW 沒有 message handler）。新版裝好後進入 waiting，直到所有使用舊版的分頁與已安裝的 App 都關閉，瀏覽器才啟用新版。
+  - 為什麼不讓首頁分頁觸發切換：SW 是同一個網站所有分頁共用的。分頁 B 停在首頁，不代表分頁 A 沒有正在進行的多人對局；只看單一分頁的網址無法安全判斷。
+  - 舊分頁在關閉前一直由舊版控制，它之後延遲載入的 chunk 仍照舊版規則取得（快取或網路）；新版啟用時已經沒有舊頁面，刪除舊版快取也不會影響任何頁面。
+  - 代價：玩家若長時間不關閉分頁或 App，會繼續用舊版 SW。因為 SW 只快取帶 hash 的靜態檔、HTML 永遠從網路取得，這不影響正確性。
 - 第一次安裝時目前的頁面還不受 SW 控制（沒有 `clients.claim`），下一次開啟頁面才有離線頁。
 - 改了 `public/sw.js` 的快取行為時，把檔案裡的 `VERSION` 加一：新版啟用時會刪掉 `m24-pwa-` 開頭的舊版快取，不會動網站其他 Cache Storage。
 
 ### 停用與清除
 
+停用、清除、重設的每一步都有錯誤處理：瀏覽器拒絕存取 SW 或 Cache Storage（隱私設定、儲存空間錯誤）時只略過該步驟，不會產生未處理的 Promise rejection，網站照常運作；`?pwa-reset=1` 即使清除失敗也會移除參數並重新載入。
+
+
 | 情境 | 做法 |
 | --- | --- |
 | 單一玩家的 App 怪怪的 | 請玩家開啟 `https://math24master.com/?pwa-reset=1`：解除 SW、刪除 `m24-pwa-` 開頭的快取，然後重新載入（參數移除）。舊 SW 會繼續控制原本那一頁，所以一定要重新載入；新頁面會重新註冊一份乾淨的 SW |
 | 全站緊急停用 | 部署時設 `NEXT_PUBLIC_PWA_SW=off`：所有玩家下次開啟頁面時，SW 與快取都會被移除、不再註冊；如果那一頁原本受 SW 控制，會自動重新載入一次 |
-| SW 本身有問題、頁面無法載入 | 把 `public/sw.js` 換成只做清除的版本並部署（瀏覽器每次導覽都會檢查 `/sw.js`）：`self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('m24-pwa-')).map(k => caches.delete(k)))).then(() => self.registration.unregister())));` |
+| SW 本身有問題、頁面無法載入 | 把 `public/sw.js` 換成只做清除的版本並部署（瀏覽器每次導覽都會檢查 `/sw.js`）。這是唯一允許 `skipWaiting()` 的情況：它只清快取並解除註冊，不重新載入頁面，進行中的遊戲不受影響：`self.addEventListener('install', () => self.skipWaiting()); self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('m24-pwa-')).map(k => caches.delete(k)))).then(() => self.registration.unregister())));` |
 
 ### 瀏覽器與平台限制
 
@@ -166,7 +172,8 @@ SW 對以下請求不呼叫 `respondWith`，由瀏覽器照常處理，也不會
 - [ ] 離線頁按「重新嘗試」仍停在離線頁；關掉飛航模式後按「重新嘗試」（或等自動重新載入）回到首頁。
 - [ ] 單人遊戲進行中開飛航模式：目前這局可以繼續玩；結算時不會誤送成績到排行榜，恢復網路後照常運作。
 - [ ] 多人對戰中開飛航模式約 10 秒再關掉：顯示斷線重連提示，之後回到同一場遊戲。
-- [ ] 新版部署後，在遊戲頁面不會突然重新載入或中斷；回到首頁後換成新版。
+- [ ] 同時開著首頁與一場多人對局（兩個分頁，或 App 加瀏覽器分頁），部署新版：對局不會重新載入或中斷，首頁分頁也不會讓新版提前接手。
+- [ ] 關掉所有分頁與 App 再重新開啟，換成新版（Chrome：`chrome://serviceworker-internals` 可確認版本）。
 - [ ] 開啟 `/?pwa-reset=1` 後一切正常，再開一次 App 也正常。
 
 ### iOS 其他瀏覽器

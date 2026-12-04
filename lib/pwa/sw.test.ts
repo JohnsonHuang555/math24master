@@ -173,13 +173,12 @@ describe('public/sw.js', () => {
       expect(sw.selfMock.clients.claim).not.toHaveBeenCalled();
     });
 
-    it('只有收到 SKIP_WAITING 訊息才切換版本', () => {
+    it('頁面無法要求新版提前接手（沒有 message handler）', () => {
       const sw = setup();
-      sw.listeners.message({ data: { type: 'OTHER' } });
-      sw.listeners.message({ data: null });
-      expect(sw.selfMock.skipWaiting).not.toHaveBeenCalled();
-      sw.listeners.message({ data: { type: 'SKIP_WAITING' } });
-      expect(sw.selfMock.skipWaiting).toHaveBeenCalledTimes(1);
+      // 新版只會在所有舊分頁關閉後由瀏覽器啟用，避免一個分頁替其他進行中的遊戲做決定
+      expect(sw.listeners.message).toBeUndefined();
+      expect(SW_SOURCE).not.toMatch(/skipWaiting\(\)\s*;?\s*$/m);
+      expect(SW_SOURCE).not.toContain('clients.claim(');
     });
 
     it('啟用時只刪除自己舊版本的快取，不動其他快取', async () => {

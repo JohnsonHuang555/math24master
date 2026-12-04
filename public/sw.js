@@ -8,8 +8,9 @@
  * 不處理：非 GET、跨網域、/api/**（含 Auth.js 與排行榜）、/socket.io/**、RSC payload、
  * HTML 本身（不快取，永遠向網路取最新版）。
  *
- * 更新：不會自動 skipWaiting / clientsClaim。新版本會等所有分頁關閉後才啟用，
- * 或由頁面在玩家回到首頁時送出 SKIP_WAITING（見 components/service-worker-registrar.tsx）。
+ * 更新：不呼叫 skipWaiting / clients.claim，也不接受頁面要求提前切換。新版裝好後等待，
+ * 直到所有使用舊版的分頁或 App 都關閉，瀏覽器才啟用新版。因此舊頁面在關閉前一直由舊版
+ * 控制，它延遲載入的 chunk 仍走同一套快取規則；啟用時舊版快取也不會有頁面在使用。
  *
  * 規則說明與停用方式見 docs/pwa.md。改了這個檔案的快取行為時，要把 VERSION 加一。
  */
@@ -101,12 +102,6 @@ self.addEventListener('activate', event => {
       }
     })(),
   );
-});
-
-self.addEventListener('message', event => {
-  const type = event.data && event.data.type;
-  // 只有頁面判斷安全時（玩家在首頁、不在遊戲中）才會送這個訊息
-  if (type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', event => {

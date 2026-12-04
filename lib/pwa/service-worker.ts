@@ -1,5 +1,9 @@
 /**
- * Service Worker 的註冊、更新與停用（client 端）。SW 本體見 public/sw.js。
+ * Service Worker 的註冊與停用（client 端）。SW 本體見 public/sw.js。
+ *
+ * 更新：頁面不會要求新版 SW 提前接手（沒有 SKIP_WAITING）。新版裝好後等待，
+ * 直到所有使用舊版的分頁或 App 都關閉才由瀏覽器啟用。SW 是所有分頁共用的，
+ * 只看單一分頁（例如它停在首頁）無法確認其他分頁沒有進行中的遊戲。
  */
 
 export const SW_URL = '/sw.js';
@@ -23,18 +27,6 @@ export function isServiceWorkerEnabled(
   return env.NODE_ENV === 'production' && env.NEXT_PUBLIC_PWA_SW !== 'off';
 }
 
-const HOME_PATHS = new Set(['/', '/en', '/zh-CN', '/zh-TW']);
-
-/**
- * 只在首頁套用新版 SW：首頁沒有進行中的遊戲。
- * 其他頁面（單人、多人、每日挑戰…）一律等玩家回到首頁或關掉 App。
- */
-export function isSafeToActivateUpdate(pathname: string): boolean {
-  const normalized =
-    pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  return HOME_PATHS.has(normalized);
-}
-
 function isOurWorker(worker: ServiceWorker | null): boolean {
   if (!worker) return false;
   try {
@@ -44,46 +36,90 @@ function isOurWorker(worker: ServiceWorker | null): boolean {
   }
 }
 
-/** 解除註冊我們的 SW，並清除它建立的快取。回傳清掉幾個註冊與快取 */
-export async function disableServiceWorker(): Promise<{
+export type DisableResult = {
+  /** 成功解除幾個我們的 SW 註冊 */
   registrations: number;
+  /** 刪掉幾個 m24-pwa- 開頭的快取 */
   caches: number;
-}> {
-  let registrations = 0;
-  let deletedCaches = 0;
+  /** 過程中有步驟失敗（失敗的步驟會略過，其餘照常進行） */
+  failed: boolean;
+};
 
-  if ('serviceWorker' in navigator) {
-    const regs = await navigator.serviceWorker.getRegistrations();
-    for (const reg of regs) {
-      if (
-        isOurWorker(reg.active) ||
-        isOurWorker(reg.waiting) ||
-        isOurWorker(reg.installing)
-      ) {
-        if (await reg.unregister()) registrations++;
+/**
+ * 解除註冊我們的 SW，並清除它建立的快取。
+ * 任何一步失敗都只記錄在 failed，不會 reject：停用、重設是救援用的流程，不能反過來讓網站壞掉。
+ */
+export async function disableServiceWorker(): Promise<DisableResult> {
+  const result: DisableResult = { registrations: 0, caches: 0, failed: false };
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      for (const reg of regs) {
+        if (
+          !isOurWorker(reg.active) &&
+          !isOurWorker(reg.waiting) &&
+          !isOurWorker(reg.installing)
+        ) {
+          continue;
+        }
+        try {
+          if (await reg.unregister()) result.registrations++;
+        } catch {
+          result.failed = true;
+        }
       }
     }
+  } catch {
+    result.failed = true;
   }
 
-  if (typeof caches !== 'undefined') {
-    const names = await caches.keys();
-    for (const name of names) {
-      if (name.startsWith(SW_CACHE_PREFIX) && (await caches.delete(name))) {
-        deletedCaches++;
+  try {
+    if (typeof caches !== 'undefined') {
+      const names = await caches.keys();
+      for (const name of names) {
+        if (!name.startsWith(SW_CACHE_PREFIX)) continue;
+        try {
+          if (await caches.delete(name)) result.caches++;
+        } catch {
+          result.failed = true;
+        }
       }
     }
+  } catch {
+    result.failed = true;
   }
 
-  return { registrations, caches: deletedCaches };
+  return result;
 }
 
-/** 有等待中的新版 SW 時，請它接手（只在 isSafeToActivateUpdate 時呼叫） */
-export function activateWaitingWorker(
-  registration: ServiceWorkerRegistration,
-): boolean {
-  if (!registration.waiting) return false;
-  registration.waiting.postMessage({ type: 'SKIP_WAITING' });
-  return true;
+/**
+ * ?pwa-reset=1：清除 SW 與快取，然後重新載入（參數移除）。
+ * 解除註冊後舊 SW 仍會控制目前這一頁，所以一定要重新載入；
+ * 就算清除失敗也照樣移除參數並重新載入，玩家不會卡在重設頁面。
+ */
+export async function resetServiceWorker(
+  href: string,
+  replace: (url: string) => void,
+): Promise<DisableResult> {
+  const result = await disableServiceWorker();
+  const url = new URL(href);
+  url.searchParams.delete(SW_RESET_PARAM);
+  replace(url.toString());
+  return result;
+}
+
+/**
+ * 開發環境或 NEXT_PUBLIC_PWA_SW=off：移除 SW 與快取。
+ * 頁面原本受 SW 控制且確實解除了註冊時重新載入一次；之後沒有 SW，不會再重新載入。
+ */
+export async function disableAndReloadIfControlled(
+  isControlled: () => boolean,
+  reload: () => void,
+): Promise<DisableResult> {
+  const result = await disableServiceWorker();
+  if (result.registrations > 0 && isControlled()) reload();
+  return result;
 }
 
 export function registerServiceWorker(): Promise<ServiceWorkerRegistration> {
